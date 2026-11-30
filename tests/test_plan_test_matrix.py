@@ -1,7 +1,8 @@
 """Which test matrices swage would complete (design-v1.md 3.7).
 
 conda-smithy's linter skips the whole check when `run` caps Python; swage does
-not, because `"*"` resolves to the newest Python the cap allows (DESIGN.md §16).
+not, because `"*"` resolves to the newest Python the cap and the dependencies
+allow (DESIGN.md §16).
 """
 
 from __future__ import annotations
@@ -62,7 +63,7 @@ def test_a_scalar_matrix_gains_the_latest_python() -> None:
 def test_a_capped_python_still_gains_the_latest(ceiling: str) -> None:
     """conda-smithy exempts these, and `openlineage-python`'s `<4.0` kept its
     test on the minimum for it. `"*"` is solved against `run`, so it tests the
-    newest Python below the cap.
+    newest Python below the cap that the dependencies allow.
     """
     capped = recipe(run=f"    - python >=${{{{ python_min }}}},{ceiling}")
 
@@ -97,6 +98,41 @@ def test_a_matrix_that_already_covers_the_latest_is_left_alone() -> None:
     )
 
     assert plan_test_matrices(read_recipe(covered)) == ()
+
+
+@pytest.mark.parametrize(
+    "latest", ["${{ python_check_max }}.*", "3.14.*"], ids=["variable", "literal"]
+)
+def test_a_maintainer_chosen_latest_is_left_alone(latest: str) -> None:
+    """pymilvus pins its latest through `python_check_max`, which fails when a
+    dependency is not yet built for it, where `"*"` would quietly test an
+    older Python. conda-smithy accepts it, so swage leaves it as written.
+    """
+    chosen = recipe(
+        tests=f"""  - python:
+      python_version:
+        - ${{{{ python_min }}}}.*
+        - {latest}
+
+"""
+    )
+
+    assert plan_test_matrices(read_recipe(chosen)) == ()
+
+
+def test_two_spellings_of_the_minimum_still_gain_the_latest() -> None:
+    """Two entries are not enough when both name the minimum."""
+    minimum = recipe(
+        tests="""  - python:
+      python_version:
+        - ${{ python_min }}.*
+        - ${{ python_min }}
+
+"""
+    )
+
+    (matrix,) = plan_test_matrices(read_recipe(minimum))
+    assert matrix.versions == ("${{ python_min }}.*", "${{ python_min }}", "*")
 
 
 def test_a_test_with_no_version_key_is_not_offered_a_change() -> None:

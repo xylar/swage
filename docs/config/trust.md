@@ -267,10 +267,11 @@ Whether a recipe whose python test matrix swage completed may merge unattended.
 | `review` | pushed, and the pull request is held for a human |
 
 conda-forge asks that a `noarch: python` package, or one built with
-`version_independent: true`, be tested on the newest Python as well as on its
-minimum. Where a recipe tests only the minimum, swage adds
-`"*"` to the `python_version` list while it is already updating that recipe —
-never in a pull request of its own.
+`version_independent: true`, be tested on a latest Python as well as on its
+minimum. Where a recipe tests only the minimum, swage adds `"*"` to the
+`python_version` list while it is already updating that recipe — never in a
+pull request of its own. A recipe that already names its own latest version,
+such as `${{ python_check_max }}.*`, is left as written.
 
 **Where it goes.** `defaults.yaml`, at `auto`. It began at `review`, which held
 a long tail of feedstocks for one edit apiece, and was promoted after the first
@@ -282,14 +283,14 @@ front of a person can still set `review`.
 ```
 the python test ran only on `${{ python_min }}.*`; swage added `"*"` to its
 `python_version`, so this `noarch: python` package is also tested on the newest
-Python it installs on -- held for a maintainer to confirm while `test_matrix` is
-`review`
+Python its dependencies allow -- held for a maintainer to confirm while
+`test_matrix` is `review`
 ```
 
 This is the one edit swage makes outside a requirements block, which is why it
 had a proving period of its own. Whether the edit is *right* is not what the
-check guards: adding the newest Python to the matrix makes the tests run on
-that Python, so a green run is the change proving itself and a red one is an
+check guards: adding `"*"` to the matrix makes the tests run on the newest
+Python the solver can install them with, so a green run is the change proving itself and a red one is an
 incompatibility that was already shipping untested.
 
 ## `entry_points`

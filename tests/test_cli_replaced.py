@@ -208,7 +208,8 @@ def test_a_completed_test_matrix_is_not_said_to_match_the_release(
     assert record.outcome == "automerge"
     (body,) = forge.comments
     assert body.startswith(
-        'swage added `"*"` to the python test in `recipe/recipe.yaml`, so it also '
-        "runs on the newest Python, and labeled the pull request for automatic "
-        "merging. Every requirement already matches demo 3.3.1"
+        'swage added `"*"` to the python test in `recipe/recipe.yaml`, so it is '
+        "also tested on the newest Python its dependencies allow, and labeled the "
+        "pull request for automatic merging. Every requirement already matches "
+        "demo 3.3.1"
     )
