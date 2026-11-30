@@ -267,10 +267,11 @@ Whether a recipe whose python test matrix swage completed may merge unattended.
 | `review` | pushed, and the pull request is held for a human |
 
 conda-forge asks that a `noarch: python` package, or one built with
-`version_independent: true`, be tested on the newest Python as well as on its
-minimum. Where a recipe tests only the minimum, swage adds
-`"*"` to the `python_version` list while it is already updating that recipe —
-never in a pull request of its own.
+`version_independent: true`, be tested on a latest Python as well as on its
+minimum. Where a recipe tests only the minimum, swage adds `"*"` to the
+`python_version` list while it is already updating that recipe — never in a
+pull request of its own. A recipe that already names its own latest version,
+such as `${{ python_check_max }}.*`, is left as written.
 
 **Where it goes.** `defaults.yaml`, at `auto`. It began at `review`, which held
 a long tail of feedstocks for one edit apiece, and was promoted after the first

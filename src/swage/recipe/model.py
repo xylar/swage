@@ -203,8 +203,8 @@ class RequirementsBlock:
     end_line: int
 
 
-#: The entry conda-smithy looks for to decide that a `noarch: python` recipe
-#: tests the latest Python: the exact string (v1 §3.7).
+#: The entry swage adds to a python test that names only the minimum: the
+#: exact string, which conda-smithy's hint suggests (v1 §3.7).
 LATEST = "*"
 
 
@@ -226,8 +226,14 @@ class PythonTest:
 
     @property
     def covers_latest(self) -> bool:
-        """Whether conda-smithy would consider this test complete."""
-        return LATEST in self.versions
+        """Whether conda-smithy would consider this test complete: two
+        different versions, not all of them the minimum. A second version
+        other than `"*"`, such as `${{ python_check_max }}.*`, is the
+        maintainer's choice of latest and counts (DESIGN.md §16).
+        """
+        return len(set(self.versions)) >= 2 and not all(
+            "python_min" in version for version in self.versions
+        )
 
 
 @dataclass(frozen=True)

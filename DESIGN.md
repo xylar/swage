@@ -808,9 +808,11 @@ order under one `then:`. Conditions match whatever their whitespace. A
 section swage does not plan is not folded (§16).
 
 **The python test matrix** (v1 §3.7): a noarch or version-independent output
-whose `tests[].python` lists the minimum and not `"*"` gains the latest, whatever `run` caps
-`python` at. This is a port of conda-smithy's `_python_tests_cover_latest`,
-not of the hint text, without its exemption for a cap (§16). Held under
+whose `tests[].python` names only the minimum gains `"*"`, whatever `run`
+caps `python` at. A test that also names another version, such as
+`${{ python_check_max }}.*`, is complete and left as written. This is a port
+of conda-smithy's `_python_tests_cover_latest` as of its #2653, not of the
+hint text, without its exemption for a cap (§16). Held under
 `test_matrix: review`.
 
 **Replaced packages**: a requirements line, in any section, that is exactly
@@ -1991,6 +1993,15 @@ it and the commit that carried it.
   finding now say "the newest Python its dependencies allow", at 42 words
   for the longest comment against 50. Commit "Say that `"*"` tests the
   newest Python the dependencies allow".
+- **A maintainer's own latest Python completes the test** (§9.6). v1
+  §3.7 read conda-smithy's check as demanding the exact entry `"*"`, which
+  it did until its #2653 in August 2026. It now accepts any two different
+  versions that are not all the minimum. swage still demanded `"*"`, so it
+  added one beside pymilvus's `${{ python_check_max }}.*`. A pinned latest
+  fails when a dependency is not yet built for it, where `"*"` would test
+  an older Python instead. Over the 386 recipes in swage's cache,
+  pymilvus's is the only test this changes. Commit "Leave a
+  maintainer's latest Python test as written".
 
 ---
 

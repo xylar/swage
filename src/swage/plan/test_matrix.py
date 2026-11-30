@@ -1,9 +1,9 @@
 """Which python test matrices swage would complete (DESIGN.md §9.6).
 
-A port of conda-smithy's `_python_tests_cover_latest`, not of the hint text,
-except that a `run` requirement capping `python` exempts nothing: `"*"` is
-solved against `run` and the test's other dependencies, so it resolves to the
-newest Python they all allow. Nothing here writes.
+A port of conda-smithy's `_python_tests_cover_latest` as of its #2653, not of
+the hint text, except that a `run` requirement capping `python` exempts
+nothing: `"*"` is solved against `run` and the test's other dependencies, so
+it resolves to the newest Python they all allow. Nothing here writes.
 """
 
 from __future__ import annotations
