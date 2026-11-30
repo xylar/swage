@@ -134,7 +134,10 @@ def test_the_terminal_line_fits(planned: Planned) -> None:
 #: Every kind of push the opening sentence distinguishes: a reconciliation
 #: alone, conda-forge's conventions alone, both, and the longest of each.
 _REPLACED = ("replaced `pkg-config` with `pkgconf`", LINTER_ASKS)
-_MATRIX = ('added `"*"` to 12 python tests', "so they also run on the newest Python")
+_MATRIX = (
+    'added `"*"` to 12 python tests',
+    "so they are also tested on the newest Python their dependencies allow",
+)
 EDITS = (
     Edits(),
     Edits(False, (_REPLACED,)),

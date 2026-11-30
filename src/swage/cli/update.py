@@ -197,9 +197,12 @@ def _completed(matrices: Sequence[TestMatrix]) -> tuple[str, str]:
     if len(matrices) > 1:
         return (
             f'added `"*"` to {len(matrices)} python tests',
-            "so they also run on the newest Python",
+            "so they are also tested on the newest Python their dependencies allow",
         )
-    return ('added `"*"` to the python test', "so it also runs on the newest Python")
+    return (
+        'added `"*"` to the python test',
+        "so it is also tested on the newest Python its dependencies allow",
+    )
 
 
 def _updated(read: str, edits: Edits) -> str:

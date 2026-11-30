@@ -1983,6 +1983,14 @@ it and the commit that carried it.
   no archive swage already read changes. The `setup.py` check is a text
   search rather than a parse, so a comment naming a keyword refuses too.
   Commit "Read a setup.cfg where no other file states the dependencies".
+- **`"*"` is described as what the solver allows** (§9.6, §9.8). The
+  comment said `"*"` meant the python test "also runs on the newest
+  Python". It means the newest Python the test environment solves for, so a
+  dependency not yet built for 3.15 quietly moves it back to 3.14, as
+  pymilvus-feedstock #41's reviewer pointed out. Both the comment and the
+  finding now say "the newest Python its dependencies allow", at 42 words
+  for the longest comment against 50. Commit "Say that `"*"` tests the
+  newest Python the dependencies allow".
 
 ---
 

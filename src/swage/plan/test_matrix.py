@@ -1,8 +1,9 @@
 """Which python test matrices swage would complete (DESIGN.md §9.6).
 
 A port of conda-smithy's `_python_tests_cover_latest`, not of the hint text,
-except that a `run` requirement capping `python` exempts nothing: `"*"` resolves
-to the newest Python that `run` allows. Nothing here writes.
+except that a `run` requirement capping `python` exempts nothing: `"*"` is
+solved against `run` and the test's other dependencies, so it resolves to the
+newest Python they all allow. Nothing here writes.
 """
 
 from __future__ import annotations
@@ -50,7 +51,7 @@ class TestMatrix:
         return (
             f'the python test{where} ran only on {was}; swage added `"*"` to '
             f"its `python_version`, so {package} is also tested on the newest "
-            "Python it installs on"
+            "Python its dependencies allow"
         )
 
 

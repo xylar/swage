@@ -282,14 +282,14 @@ front of a person can still set `review`.
 ```
 the python test ran only on `${{ python_min }}.*`; swage added `"*"` to its
 `python_version`, so this `noarch: python` package is also tested on the newest
-Python it installs on -- held for a maintainer to confirm while `test_matrix` is
-`review`
+Python its dependencies allow -- held for a maintainer to confirm while
+`test_matrix` is `review`
 ```
 
 This is the one edit swage makes outside a requirements block, which is why it
 had a proving period of its own. Whether the edit is *right* is not what the
-check guards: adding the newest Python to the matrix makes the tests run on
-that Python, so a green run is the change proving itself and a red one is an
+check guards: adding `"*"` to the matrix makes the tests run on the newest
+Python the solver can install them with, so a green run is the change proving itself and a red one is an
 incompatibility that was already shipping untested.
 
 ## `entry_points`

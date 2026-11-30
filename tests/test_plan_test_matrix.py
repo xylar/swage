@@ -1,7 +1,8 @@
 """Which test matrices swage would complete (design-v1.md 3.7).
 
 conda-smithy's linter skips the whole check when `run` caps Python; swage does
-not, because `"*"` resolves to the newest Python the cap allows (DESIGN.md §16).
+not, because `"*"` resolves to the newest Python the cap and the dependencies
+allow (DESIGN.md §16).
 """
 
 from __future__ import annotations
@@ -62,7 +63,7 @@ def test_a_scalar_matrix_gains_the_latest_python() -> None:
 def test_a_capped_python_still_gains_the_latest(ceiling: str) -> None:
     """conda-smithy exempts these, and `openlineage-python`'s `<4.0` kept its
     test on the minimum for it. `"*"` is solved against `run`, so it tests the
-    newest Python below the cap.
+    newest Python below the cap that the dependencies allow.
     """
     capped = recipe(run=f"    - python >=${{{{ python_min }}}},{ceiling}")
 
