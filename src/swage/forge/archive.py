@@ -59,7 +59,10 @@ def download(url: str, timeout: float = 60.0) -> bytes:
     """Fetch a URL, raising `ForgeError` rather than a urllib exception; a 404
     is `NotFound`, which the wheel fallback acts on.
     """
-    agent = {"User-Agent": f"swage/{__version__}"}
+    # The contact URL is not decoration: Cloudflare's bot challenge answers a
+    # bare `swage/<version>` with a 403 (web.cels.anl.gov, which hosts moab)
+    # and lets the same agent through once it says where it comes from.
+    agent = {"User-Agent": f"swage/{__version__} (+https://github.com/xylar/swage)"}
     request = urllib.request.Request(url, headers=agent)
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
