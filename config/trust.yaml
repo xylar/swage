@@ -45,7 +45,6 @@ auto:
       - alibabacloud_credentials_api
       - apispec
       - argcomplete
-      - authlib
       - azure-batch
       - azure-kusto-data
       - azure-mgmt-containerinstance
@@ -447,3 +446,15 @@ never:
       than a release.
     feedstocks:
       - datatable
+
+  - reason: >-
+      swage cannot keep this feedstock's tests current. Its recipe runs
+      upstream's test suite, whose requirements come from upstream's `dev`,
+      `clients`, `django`, `flask` and `jose` dependency groups, and swage
+      reconciles only `host` and `run`. A 1.9.11 update failed because the
+      tests import `httpx2`, which the recipe never listed and which stopped
+      arriving through `starlette-full` once `httpx` 0.29.0 was released.
+      swage reported that recipe as matching its release, so it writes
+      nothing here until it can reconcile test requirements too.
+    feedstocks:
+      - authlib
