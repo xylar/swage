@@ -152,6 +152,44 @@ def test_the_variant_names_say_which_pythons_are_built() -> None:
     assert found.pythons == (10, 12, 14)
 
 
+def test_several_python_min_values_are_read_from_the_variant_names() -> None:
+    """A noarch package built once per range of pythons: conda-smithy names
+    each variant by the `python_min` it is built from, and the floor is the
+    lowest -- which sorting the names would make 3.10, not 3.9.
+    """
+    runner = FakeGitHub(
+        **{
+            "recipe/recipe.yaml": RECIPE,
+            ".ci_support/linux_64_python_min3.10.yaml": "python_min:\n- '3.10'\n",
+            ".ci_support/linux_64_python_min3.9.yaml": "python_min:\n- '3.9'\n",
+        }
+    )
+
+    found = read_ci_support(GitHub(run=runner), "demo", "abc123")
+
+    assert found.python_mins == ("3.9", "3.10")
+    assert found.files[0][0] == "linux_64_python_min3.9.yaml"
+
+
+def test_one_python_min_is_not_a_set_of_ranges() -> None:
+    """conda-smithy names only a key that varies, and `is_python_min` is a
+    different key altogether.
+    """
+    runner = FakeGitHub(
+        **{
+            "recipe/recipe.yaml": RECIPE,
+            ".ci_support/linux_64_is_python_mintruepython3.11.____cpython.yaml": (
+                "python_min:\n- '3.10'\n"
+            ),
+            ".ci_support/linux_64_is_python_minfalsepython3.12.____cpython.yaml": (
+                "python_min:\n- '3.10'\n"
+            ),
+        }
+    )
+
+    assert read_ci_support(GitHub(run=runner), "demo", "abc123").python_mins == ()
+
+
 def test_a_feedstock_conda_smithy_never_rendered_has_no_ci_support() -> None:
     """The planner stops rather than assuming a floor, and says so."""
     runner = FakeGitHub(**{"recipe/recipe.yaml": RECIPE})
