@@ -20,5 +20,6 @@ extras_as_outputs:
     - amazon
     - apache-iceberg
     - datafusion
+    - google
     - pyiceberg-core
     - sqlalchemy
