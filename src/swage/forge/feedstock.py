@@ -12,6 +12,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import yaml
+from packaging.version import Version
 
 from .errors import ForgeError, NotFound
 from .github import GitHub
@@ -74,6 +75,11 @@ def read_feedstock(github: GitHub, feedstock: str, ref: str) -> FeedstockFiles:
 #: free-threaded builds included.
 _VARIANT_PYTHON = re.compile(r"python(\d+)\.(\d+)")
 
+#: The `python_min` a rendered variant is built from, where the feedstock's own
+#: variants file gives several (DESIGN.md §9.1). A single value conda-smithy
+#: leaves out of the name, since only a key that varies is named.
+_VARIANT_PYTHON_MIN = re.compile(r"python_min(\d+\.\d+)")
+
 #: The platform a rendered variant is built for, the first token of the file
 #: name, in a recipe selector's vocabulary.
 _VARIANT_PLATFORM = re.compile(r"^(linux|osx|win)_")
@@ -88,8 +94,8 @@ class CiSupport:
     (docs/conda-forge.md).
     """
 
-    #: ``(name, text)`` pairs, the shape `resolve_python_min` takes. One file,
-    #: since `python_min` cannot differ per variant (design-v1.md 3.3.3).
+    #: ``(name, text)`` pairs, the shape `resolve_python_min` takes. One file:
+    #: where `python_min` differs per variant, the lowest's.
     files: tuple[tuple[str, str], ...] = ()
     #: The minor releases of python 3 this feedstock is built for. Empty where
     #: it builds no python variants, or was never rendered.
@@ -101,6 +107,10 @@ class CiSupport:
     #: read as package names: a `host` line naming one takes no bound (DESIGN.md
     #: §9.4). Every key, because the set is only ever asked about a package.
     pinned: frozenset[str] = frozenset()
+    #: Every `python_min` the variants are built from, lowest first, where
+    #: there is more than one: a noarch package built once per range of
+    #: pythons (DESIGN.md §9.1). Empty otherwise.
+    python_mins: tuple[str, ...] = ()
 
 
 def read_ci_support(github: GitHub, feedstock: str, ref: str) -> CiSupport:
@@ -126,12 +136,20 @@ def read_ci_support(github: GitHub, feedstock: str, ref: str) -> CiSupport:
     )
     if not names:
         return CiSupport()
-    text = github.file(repo, f"{CI_SUPPORT}/{names[0]}", ref)
+    python_mins = _variant_python_mins(names)
+    first = names[0]
+    if python_mins:
+        # The lowest floor's file, which sorting by name gets wrong for 3.9
+        # against 3.10.
+        lowest = f"python_min{python_mins[0]}"
+        first = next(name for name in names if lowest in name)
+    text = github.file(repo, f"{CI_SUPPORT}/{first}", ref)
     return CiSupport(
-        files=((names[0], text),),
+        files=((first, text),),
         pythons=_variant_pythons(names),
         platforms=_variant_platforms(names),
         pinned=_variant_pins(text),
+        python_mins=python_mins,
     )
 
 
@@ -189,6 +207,18 @@ def _variant_pythons(names: Sequence[str]) -> tuple[int, ...]:
         if (match := _VARIANT_PYTHON.search(name)) and match.group(1) == "3"
     }
     return tuple(sorted(found))
+
+
+def _variant_python_mins(names: Sequence[str]) -> tuple[str, ...]:
+    """The `python_min` values named by a set of variant file names, lowest
+    first, where there are several; empty where there is one or none.
+    """
+    found = {
+        match.group(1)
+        for name in names
+        if (match := _VARIANT_PYTHON_MIN.search(name)) is not None
+    }
+    return tuple(sorted(found, key=Version)) if len(found) > 1 else ()
 
 
 def _variant_platforms(names: Sequence[str]) -> tuple[str, ...]:

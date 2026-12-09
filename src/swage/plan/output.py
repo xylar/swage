@@ -90,6 +90,9 @@ class Output:
     )
     #: The requirements blocks swage plans, in `PLANNED_SECTIONS` order.
     sections: tuple[RequirementsBlock, ...] = ()
+    #: The minor each artifact's range starts at, on a noarch output built
+    #: once per `python_min`; empty otherwise.
+    ranges: tuple[int, ...] = ()
 
     @property
     def spans_pythons(self) -> bool:
@@ -133,7 +136,9 @@ class Output:
         """The cells this output is built for, and how they group (DESIGN.md §9.2)."""
         if not self.spans_pythons:
             return Universe(self.artifacts, self.pythons, self.platforms)
-        return Universe(self.artifacts, self.pythons, self.platforms, self.floor)
+        return Universe(
+            self.artifacts, self.pythons, self.platforms, self.floor, self.ranges
+        )
 
     @property
     def built_for(self) -> str:
@@ -154,14 +159,16 @@ def derive_outputs(
     platforms: Sequence[str] = (),
     pinned: frozenset[str] = frozenset(),
     upstream: RecipeUpstream | None = None,
+    python_mins: Sequence[str] = (),
 ) -> tuple[Output, ...]:
     """One `Output` per recipe output, in the recipe's order (DESIGN.md §9.1).
 
     ``python_min`` is None where neither the recipe nor `.ci_support`
     declares one; `Output.floor` demands it per output. ``pythons`` is the
     minors `.ci_support` renders, for an arch output. ``platforms`` tells the
-    two noarch models apart. ``upstream`` says which outputs are built from
-    the same release; None is one release for all of them.
+    two noarch models apart, and ``python_mins``, where `.ci_support` builds
+    from several, a third. ``upstream`` says which outputs are built from the
+    same release; None is one release for all of them.
     """
     roles = output_roles(recipe, config, upstream)
     selections = output_selections(config)
@@ -174,6 +181,7 @@ def derive_outputs(
             pythons,
             platforms,
             pinned,
+            python_mins,
         )
         for output in recipe.outputs
     )
@@ -187,6 +195,7 @@ def _derive(
     pythons: Sequence[int],
     platforms: Sequence[str],
     pinned: frozenset[str],
+    python_mins: Sequence[str] = (),
 ) -> Output:
     # The build model, per output (DESIGN.md §1).
     noarch = output.noarch == "python"
@@ -194,8 +203,26 @@ def _derive(
     # Per output too, because the cap is stated on that output's own `python`
     # line and a split recipe may cap one package and not another.
     ceiling = python_ceiling(output)
+    if python_mins and (version_independent or (noarch and len(platforms) > 1)):
+        raise PlanError(
+            f"cannot plan {output_phrase(output.label)}: it is built from "
+            f"several python_min values ({', '.join(python_mins)}) and also "
+            + (
+                "once per platform"
+                if version_independent
+                else "as one noarch package per platform"
+            )
+            + "\n  swage reads one python_min per package or one package per "
+            "platform, not both: resolve by hand"
+        )
     universe = build_universe(
-        noarch, python_min, ceiling, pythons, platforms, version_independent
+        noarch,
+        python_min,
+        ceiling,
+        pythons,
+        platforms,
+        version_independent,
+        python_mins if noarch else (),
     )
     build = output.blocks.get("build")
     extras, core = role
@@ -220,6 +247,7 @@ def _derive(
             for name in PLANNED_SECTIONS
             if (block := output.blocks.get(name)) is not None
         ),
+        ranges=universe.ranges,
     )
 
 
@@ -230,11 +258,13 @@ def build_universe(
     pythons: Sequence[int] = (),
     platforms: Sequence[str] = (),
     version_independent: bool = False,
+    python_mins: Sequence[str] = (),
 ) -> Universe:
     """The cells an output with this build model is built for (DESIGN.md §9.1).
 
     An output built once for every python but with no floor has no range to
     sample; the stop is `Output.floor`, raised where a section is planned.
+    ``python_mins``, two or more, makes a noarch output one artifact per range.
     """
     if version_independent:
         if python_min is None:
@@ -245,7 +275,10 @@ def build_universe(
     if python_min is None:
         return Universe(Artifacts.ONE, ())
     return Universe.noarch(
-        python_min, python_ceiling, platforms if len(platforms) > 1 else ()
+        python_min,
+        python_ceiling,
+        platforms if len(platforms) > 1 else (),
+        tuple(Version(value).minor for value in python_mins),
     )
 
 

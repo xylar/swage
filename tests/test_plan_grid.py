@@ -60,6 +60,8 @@ UNIVERSES = (
         PythonMin("3.11", "test"), Version("3.14"), platforms=("linux", "win")
     ),
     Universe.version_independent(PythonMin("3.11", "test"), Version("3.14")),
+    Universe.noarch(PythonMin("3.11", "test"), Version("3.15"), ranges=(11, 13)),
+    Universe.noarch(PythonMin("3.11", "test"), Version("3.16"), ranges=(11, 13, 15)),
 )
 
 
@@ -84,6 +86,7 @@ SELECTS: dict[str, set[Target]] = {
 }
 
 _MATCH = re.compile(r'^match\(python, "(<|>=)3\.(\d+)"\)$')
+_MATCH_PYTHON_MIN = re.compile(r"^match\(python_min, '(<|>=)3\.(\d+)'\)$")
 
 
 def _terms(condition: str) -> list[str]:
@@ -98,13 +101,24 @@ def _terms(condition: str) -> list[str]:
     return terms
 
 
-def _holds(condition: str | None, minor: int, target: Target) -> bool:
+def _holds(
+    condition: str | None, minor: int, target: Target, python_min: int = 0
+) -> bool:
+    """Whether ``condition`` holds on the cell, where ``python_min`` is the
+    minor the cell's variant is built from.
+    """
     if condition is None:
         return True
-    return all(_term_holds(term, minor, target) for term in _terms(condition))
+    return all(
+        _term_holds(term, minor, target, python_min) for term in _terms(condition)
+    )
 
 
-def _term_holds(term: str, minor: int, target: Target) -> bool:
+def _term_holds(term: str, minor: int, target: Target, python_min: int = 0) -> bool:
+    by_variant = _MATCH_PYTHON_MIN.match(term)
+    if by_variant:
+        operator, bound = by_variant.group(1), int(by_variant.group(2))
+        return python_min < bound if operator == "<" else python_min >= bound
     matched = _MATCH.match(term)
     if matched:
         operator, bound = matched.group(1), int(matched.group(2))
@@ -151,6 +165,10 @@ def _artifact_cells(
         return [cell for cell in universe.cells if cell[1][0] == target[0]]
     if universe.artifacts is Artifacts.PER_TARGET:
         return [cell for cell in universe.cells if cell[1] == target]
+    if universe.artifacts is Artifacts.PER_PYTHON_MIN:
+        start = max(s for s in universe.ranges if s <= minor)
+        end = min((s for s in universe.ranges if s > start), default=99)
+        return [cell for cell in universe.cells if start <= cell[0] < end]
     return [(minor, target)]
 
 
@@ -181,9 +199,11 @@ def _expected(
 
 
 def _rendered(
-    entries: Sequence[Branch], minor: int, target: Target
+    entries: Sequence[Branch], minor: int, target: Target, python_min: int = 0
 ) -> frozenset[Version] | None:
-    selected = [entry for entry in entries if _holds(entry.condition, minor, target)]
+    selected = [
+        entry for entry in entries if _holds(entry.condition, minor, target, python_min)
+    ]
     if not selected:
         return None
     assert len(selected) == 1, f"{len(selected)} entries hold on 3.{minor} {target}"
@@ -210,15 +230,18 @@ def test_the_rendered_entries_say_what_each_cell_asks_for(universe: Universe) ->
         entries = list(result.entries)
         for minor, target in universe.cells:
             expected = _expected(universe, variants, minor, target)
+            start = max((s for s in universe.ranges if s <= minor), default=0)
             actual: frozenset[Version] | None
             if result.complementary:
                 # Rendered as `if:` the first condition, `else:` the second
                 # entry, whose own condition the recipe never sees.
                 first, second = entries
-                chosen = first if _holds(first.condition, minor, target) else second
+                chosen = (
+                    first if _holds(first.condition, minor, target, start) else second
+                )
                 actual = _admitted([chosen.specifier])
             else:
-                actual = _rendered(entries, minor, target)
+                actual = _rendered(entries, minor, target, start)
             assert actual == expected, (
                 f"{[v.raw for v in variants]} on 3.{minor} {target}: "
                 f"rendered {actual}, expected {expected}"

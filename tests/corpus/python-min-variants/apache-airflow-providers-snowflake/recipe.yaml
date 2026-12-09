@@ -1,0 +1,79 @@
+context:
+  name: apache-airflow-providers-snowflake
+  version: "6.22.0"
+  build_number: 0
+
+package:
+  name: ${{ name|lower }}
+  version: ${{ version }}
+
+source:
+  url: https://pypi.org/packages/source/${{ name[0] }}/${{ name }}/apache_airflow_providers_snowflake-${{ version }}.tar.gz
+  sha256: 6e7dd3896bb208ba1723bbf18f3785e703595158022660394820a478ffc88cab
+
+build:
+  noarch: python
+  script: python -m pip install . -vv --no-deps --no-build-isolation
+  number: ${{ build_number }}
+  string: py${{ python_min | version_to_buildstring }}_h${{ hash }}_${{ build_number }}
+
+requirements:
+  host:
+    - python ${{ python_min }}.*
+    - pip
+    - flit-core ==4.2.0
+  run:
+    # Upstream's requirements differ above and below python 3.14 in ways that
+    # cannot be merged (snowflake-snowpark-python needs
+    # snowflake-connector-python <5, which upstream requires >=5.1.0 on
+    # python >=3.14), so this noarch package is built in one variant per
+    # range; see recipe/conda_build_config.yaml and
+    # https://conda-forge.org/docs/how-to/advanced/noarch/#noarch-variants-for-different-python-version-ranges
+    - if: match(python_min, '>=3.14')
+      then:
+        - python >=${{ python_min }}
+        - asgiref >=3.11.1
+        - pandas >=2.3.3
+        - pyarrow >=22.0.0
+        - snowflake-connector-python >=5.1.0
+        - snowflake-sqlalchemy >=2.1.0
+        - sqlalchemy >=2.0.44,!=2.1.0
+      else:
+        - python >=${{ python_min }},<3.14
+        - asgiref >=2.3.0
+        # tightest of upstream's floors (python >=3.13,<3.14)
+        - pandas >=2.2.3
+        # tightest of upstream's floors (python >=3.13,<3.14)
+        - pyarrow >=18.0.0
+        - snowflake-connector-python >=3.17.0
+        - snowflake-sqlalchemy >=1.7.0
+        - sqlalchemy >=1.4.54,<2.1
+        # tightest of upstream's floors (python >=3.12,<3.14)
+        - snowflake-snowpark-python >=1.27.0,<9999
+    - apache-airflow >=2.11.0
+    - apache-airflow-providers-common-compat >=1.23.0
+    - apache-airflow-providers-common-sql >=1.32.0
+    - pyopenssl >=22.1.0
+    - setuptools >=80.0.0,<9999
+tests:
+  - python:
+      imports:
+        - airflow.providers.snowflake
+      pip_check: true
+      python_version:
+        - ${{ python_min }}.*
+        - '*'
+
+about:
+  homepage: https://github.com/apache/airflow/
+  summary: Provider package apache-airflow-providers-snowflake for Apache Airflow
+  license: Apache-2.0
+  license_file:
+    - LICENSE
+    - NOTICE
+  documentation: https://airflow.apache.org/docs/apache-airflow-providers-snowflake/stable/index.html
+  repository: https://github.com/apache/airflow/
+
+extra:
+  recipe-maintainers:
+    - xylar
