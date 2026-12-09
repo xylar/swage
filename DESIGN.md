@@ -75,12 +75,13 @@ environment markers translate follows from that.
 | Output | Artifacts | A `python_version` marker | A `sys_platform` / `platform_machine` marker | `python_min` | Python test matrix |
 |---|---|---|---|---|---|
 | `noarch: python` | **one**, installed on every Python from `python_min` up | collapses: one line that must hold across the whole range | stops: every way to express it is a packaging decision (v1 §3.3.4) | required; from the recipe or `.ci_support` (v1 §3.3.3) | conda-smithy's latest-Python rule applies (v1 §3.7) |
+| `noarch: python` with several `python_min` values | **one per range**, from each `python_min` up to the next | collapses, inside each range | stops | one per variant; the lowest is the floor (§16) | the rule applies |
 | `noarch: python` with `noarch_platforms` | **one per platform** | collapses, inside each artifact | translates to `if: win` where the artifacts differ | required | the rule applies |
 | `version_independent` | **one per target**, installed on every Python from `python_min` up | collapses, inside each artifact | translates: `if: win`, `if: not (win and arm64)` | required | the rule applies |
 | architecture-specific, with Python | **one per Python per target** | translates: `if: match(python, "<3.13")` | translates: `if: win`, `if: not (win and arm64)` | not stated; its absence is not an error | the variant list is the matrix |
 | architecture-specific, no Python | one per target or variant | — | — | — | — |
 
-There is no sixth row. One output that builds both an arch and a noarch
+There is no other row. One output that builds both an arch and a noarch
 package is refused before planning starts (v1 §3.3.5), and so is one that
 chooses whether it is version-independent (§16).
 
@@ -90,7 +91,8 @@ evaluated on a grid of (Python minor, build target) cells. An output's build
 model says which cells form one artifact. Within an artifact the answer must
 hold on every cell; across artifacts the recipe says what differs. One
 artifact is the noarch collapse. One artifact per cell is the arch
-translation. One artifact per platform is `noarch_platforms`. §9.3 is the
+translation. One artifact per platform is `noarch_platforms`, and one per
+range of pythons is several `python_min` values. §9.3 is the
 algorithm.
 
 **Read per output, never per feedstock.** conda-smithy scopes `noarch` per
@@ -571,7 +573,7 @@ class Output:
     package: str | None            # what config's `outputs` matches; None for a staging output
     noarch: bool
     version_independent: bool
-    artifacts: Artifacts           # ONE | PER_PLATFORM | PER_TARGET | PER_CELL
+    artifacts: Artifacts           # ONE | PER_PYTHON_MIN | PER_PLATFORM | PER_TARGET | PER_CELL
     pythons: tuple[int, ...]       # minors in the universe (§9.2)
     targets: tuple[Target, ...]    # (platform, machine) in the universe
     python_floor: PythonMin | None # from context.python_min or .ci_support, and which; not arch
@@ -582,6 +584,7 @@ class Output:
     extras: tuple[str, ...]        # extras drawn whole, in config's order
     from_extras: Mapping[str, frozenset[str]]   # packages drawn from an extra
     sections: tuple[RequirementsBlock, ...]     # the blocks swage plans: host, run
+    ranges: tuple[int, ...]        # PER_PYTHON_MIN: the minor each range starts at
 ```
 
 The `Universe` of §9.2 is a property of the `Output`, and so is the floor:
@@ -594,8 +597,9 @@ Derivation, per output:
 - `version_independent` is `build.python.version_independent == true` on an
   output that is not noarch.
 - `artifacts` is `PER_PLATFORM` where the output is noarch and more than one
-  platform appears among the feedstock's rendered variants; `ONE` where it
-  is noarch otherwise; `PER_TARGET` where it is version-independent;
+  platform appears among the feedstock's rendered variants;
+  `PER_PYTHON_MIN` where it is noarch and the rendered variants' names
+  carry more than one `python_min`; `ONE` where it is noarch otherwise; `PER_TARGET` where it is version-independent;
   `PER_CELL` otherwise.
 - `pythons` is every minor from `python_floor` to `python_ceiling` for a
   noarch or version-independent output, and the minors `.ci_support`
@@ -607,7 +611,10 @@ Derivation, per output:
   output, whose targets are the platforms it renders: each is an artifact,
   and a platform it does not render has none.
 - `python_floor` is required for a noarch or version-independent output, and
-  its absence is a stop.
+  its absence is a stop. On `PER_PYTHON_MIN` it is the lowest `python_min`,
+  and each range runs from one `python_min` to the next. Several
+  `python_min` values on a version-independent output, or beside more than
+  one platform, are a stop.
   For an arch output it is not stated and its absence is not an error
   (v1 §3.3.3).
 - `core`, `extras`, `from_extras` come from `outputs[package].run` and
@@ -653,6 +660,7 @@ The output's `artifacts` groups cells:
 | `Artifacts` | one artifact is | varies over |
 |---|---|---|
 | `ONE` | every cell | nothing |
+| `PER_PYTHON_MIN` | every cell from one `python_min` up to the next | `python_min` |
 | `PER_PLATFORM` | every cell of one platform | platform |
 | `PER_TARGET` | every cell of one target | platform, machine |
 | `PER_CELL` | one cell | python, platform, machine |
@@ -663,9 +671,10 @@ For one requirement name with declarations `D` after §9.2:
 
 5. `asked(A) = {d ∈ D : d is active in some cell of A}`. Empty means the
    package is not asked for in `A`.
-6. For each axis `A` spans — Python for `ONE`, `PER_PLATFORM` and
-   `PER_TARGET`; platform and machine for `ONE`; machine for
-   `PER_PLATFORM`; none for `PER_TARGET` or `PER_CELL`:
+6. For each axis `A` spans — Python for `ONE`, `PER_PYTHON_MIN`,
+   `PER_PLATFORM` and `PER_TARGET`; platform and machine for `ONE` and
+   `PER_PYTHON_MIN`; machine for `PER_PLATFORM`; none for `PER_TARGET` or
+   `PER_CELL`:
    - **Python axis: collapse.** A `d` active on some cells of `A` and not
      others binds on every cell (v1 §3.3.1), and a note records why
      (step 8).
@@ -704,6 +713,13 @@ For one requirement name with declarations `D` after §9.2:
     `and` (v1 §3.3.4). Two groups partitioning the universe, both asked, are
     one entry with `else:` (v1 §3.3.1.1). A group in which the package is
     not asked for produces no entry.
+11. On `PER_PYTHON_MIN`, step 10's entries are not one per dependency.
+    Every dependency whose ranges differ joins one entry with a branch per
+    range, `python` first and then upstream's order, each range's note
+    above its line in that range's branch. Two ranges are one
+    `if: match(python_min, '>=3.14')` with `else:`; more are one entry per
+    range. Each branch's `python` line is derived, never kept:
+    `python >=${{ python_min }}`, capped below the next range's floor (§16).
 
 That is all of v1's `reconcile`, `split_by_environment` and
 `split_by_platform`, and the version-independent model v1 did not have.
@@ -2002,6 +2018,23 @@ it and the commit that carried it.
   an older Python instead. Over the 386 recipes in swage's cache,
   pymilvus's is the only test this changes. Commit "Leave a
   maintainer's latest Python test as written".
+- **A noarch package can be built once per range of pythons** (§1, §9.1,
+  §9.3 step 11). v1 §3.3.3 held that `python_min` cannot differ per
+  variant, but conda-forge documents giving it several values in the
+  feedstock's variants file, each building one noarch package conditioned
+  on `match(python_min, ...)`. apache-airflow-providers-snowflake 6.22.0
+  needed it: upstream requires a connector >=5.1 on python 3.14, and below
+  it requires snowpark, which caps the connector below 5. The values are
+  read from `.ci_support`'s file names, as the pythons are. The
+  range-dependent dependencies form one entry, as the documentation writes
+  it, and not one each: written one each, the notes had no branch to sit
+  above and were lost, and a reader could not see the variants side by
+  side. The `python` lines are derived because the caps follow from the
+  variants. `context.python_min` would override every variant, so where
+  upstream raises its floor swage stops rather than write it, and leaves
+  the variants file to a person. The conditions use single quotes, as the
+  documentation does, so a recipe written from it is unchanged. Commit
+  "Build a noarch package once per python_min range".
 
 ---
 

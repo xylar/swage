@@ -50,6 +50,8 @@ __all__ = [
     "Target",
     "Universe",
     "parse_marker",
+    "python_min_ceiling",
+    "python_min_condition",
     "reconcile",
     "settled_already",
 ]
@@ -89,6 +91,9 @@ class Artifacts(Enum):
     """How an output's cells group into artifacts (DESIGN.md §9.3)."""
 
     ONE = "one"
+    #: A noarch package built once per range of pythons, one range from each
+    #: `python_min` the feedstock's variants give.
+    PER_PYTHON_MIN = "per-python-min"
     PER_PLATFORM = "per-platform"
     PER_TARGET = "per-target"
     PER_CELL = "per-cell"
@@ -105,6 +110,9 @@ class Universe:
     platforms: tuple[str, ...] = _PLATFORMS
     #: For the noarch contradiction message, which names the floor.
     python_min: PythonMin | None = None
+    #: The minor each `PER_PYTHON_MIN` artifact's range starts at, ascending;
+    #: the first is the floor's.
+    ranges: tuple[int, ...] = ()
 
     @classmethod
     def noarch(
@@ -112,11 +120,21 @@ class Universe:
         python_min: PythonMin,
         python_max: Version | None = None,
         platforms: Sequence[str] = (),
+        ranges: Sequence[int] = (),
     ) -> Universe:
-        """One artifact from the floor up, or one per platform where given."""
+        """One artifact from the floor up, or one per platform or per range of
+        pythons where given.
+        """
         pythons = _from_floor(python_min, python_max)
         if platforms:
             return cls(Artifacts.PER_PLATFORM, pythons, tuple(platforms), python_min)
+        if ranges:
+            return cls(
+                Artifacts.PER_PYTHON_MIN,
+                pythons,
+                python_min=python_min,
+                ranges=tuple(ranges),
+            )
         return cls(Artifacts.ONE, pythons, python_min=python_min)
 
     @classmethod
@@ -154,7 +172,7 @@ class Universe:
     @property
     def expressible(self) -> frozenset[str]:
         """The marker variables a condition on this output can key on."""
-        if self.artifacts is Artifacts.ONE:
+        if self.artifacts in (Artifacts.ONE, Artifacts.PER_PYTHON_MIN):
             return PYTHON_AXIS
         if self.artifacts is Artifacts.PER_PLATFORM:
             return PYTHON_AXIS | PLATFORM_AXIS
@@ -164,6 +182,8 @@ class Universe:
         """Which artifact a cell belongs to, as a key."""
         if self.artifacts is Artifacts.ONE:
             return None
+        if self.artifacts is Artifacts.PER_PYTHON_MIN:
+            return max(start for start in self.ranges if start <= cell[0])
         if self.artifacts is Artifacts.PER_PLATFORM:
             return cell[1][0]
         if self.artifacts is Artifacts.PER_TARGET:
@@ -216,6 +236,11 @@ class Reconciled:
     considered: tuple[UpstreamRequirement, ...]
     #: Whether an `overruled_constraints` entry decided a line.
     overruled: bool = False
+    #: On a noarch output built once per `python_min`, each range's specifier
+    #: and note, lowest range first; None where the range does not ask. The
+    #: planner writes every dependency whose ranges differ into one entry
+    #: with a branch per range (DESIGN.md §9.3 step 11).
+    per_range: tuple[tuple[str | None, str | None], ...] = ()
 
     @property
     def specifier(self) -> str:
@@ -449,7 +474,9 @@ def _collapse(
     settled = False
     if not satisfiable(combined):
         if overruled is None:
-            raise PlanError(_contradiction(name, asked, universe, feedstock, output))
+            raise PlanError(
+                _contradiction(name, asked, universe, feedstock, output, minor)
+            )
         chosen = SpecifierSet(overruled)
         if not any(
             satisfiable(chosen & parse_specifier(variant, name)) for variant in asked
@@ -489,6 +516,8 @@ def _across_artifacts(
         answer = answers[None]
         entries = () if answer is None else (Branch(None, answer),)
         return Reconciled(entries, False, notes[None], considered, settled)
+    if universe.artifacts is Artifacts.PER_PYTHON_MIN:
+        return _over_python_mins(universe, answers, notes, considered, settled)
     if universe.artifacts is Artifacts.PER_PLATFORM:
         return _over_platforms(name, universe, answers, notes, considered, settled)
     if universe.artifacts is Artifacts.PER_TARGET:
@@ -496,6 +525,75 @@ def _across_artifacts(
             name, universe, answers, notes, considered, settled
         )
     return _over_cells(name, universe, answers, considered)
+
+
+def _over_python_mins(
+    universe: Universe,
+    answers: Mapping[object, str | None],
+    notes: Mapping[object, str | None],
+    considered: tuple[UpstreamRequirement, ...],
+    settled: bool,
+) -> Reconciled:
+    """One entry per run of consecutive ranges that agree, keyed on
+    `python_min`, which is what tells the variants apart.
+
+    The note survives only where every range agreed on both the line and the
+    note, as `_over_platforms` keeps it.
+    """
+    starts = universe.ranges
+    if len({answers[start] for start in starts}) == 1:
+        specifier = answers[starts[0]]
+        if specifier is None:
+            return Reconciled((), False, None, considered, settled)
+        note = notes[starts[0]] if len({notes[s] for s in starts}) == 1 else None
+        return Reconciled((Branch(None, specifier),), False, note, considered, settled)
+    per_range = tuple((answers[start], notes[start]) for start in starts)
+    runs = _runs([(start, answers[start]) for start in starts])
+    branches = tuple(
+        Branch(_python_min_condition(first, last, starts), specifier)
+        for first, last, specifier in runs
+        if specifier is not None
+    )
+    return Reconciled(
+        branches,
+        len(branches) == 2 and len(runs) == 2,
+        None,
+        considered,
+        settled,
+        per_range,
+    )
+
+
+def python_min_condition(start: int, starts: Sequence[int]) -> str:
+    """The condition selecting the one variant built from python_min
+    3.``start``.
+    """
+    return _python_min_condition(start, start, starts)
+
+
+def python_min_ceiling(start: int, starts: Sequence[int]) -> str:
+    """The python cap of the variant built from python_min 3.``start``, as a
+    specifier clause: empty for the highest, which installs on every python
+    above it.
+    """
+    following = starts.index(start) + 1
+    return f",<{_MAJOR}.{starts[following]}" if following < len(starts) else ""
+
+
+def _python_min_condition(first: int, last: int, starts: Sequence[int]) -> str:
+    """The condition selecting the variants whose ranges start at ``first``
+    through ``last``.
+
+    A variant is one `python_min`, so the bounds are the starts of ranges: a
+    run from the lowest needs no floor, one to the highest no ceiling. Single
+    quotes, as conda-forge's documentation of the build writes them.
+    """
+    above = f"match(python_min, '>={_MAJOR}.{first}')"
+    following = starts.index(last) + 1
+    if following == len(starts):
+        return above
+    below = f"match(python_min, '<{_MAJOR}.{starts[following]}')"
+    return below if first == starts[0] else f"{above} and {below}"
 
 
 def _over_platforms(
@@ -949,8 +1047,13 @@ def _contradiction(
     universe: Universe,
     feedstock: str | None,
     output: str = "",
+    start: int | None = None,
 ) -> str:
-    """Two declarations one artifact cannot serve across its range (v1 §3.3.2)."""
+    """Two declarations one artifact cannot serve across its range (v1 §3.3.2).
+
+    ``start`` is the minor the artifact's range starts at, which names the
+    range where the output is built once per `python_min`.
+    """
     python_min = universe.python_min
     width = max(len(_declaration(v, name)) for v in variants)
     quoted = "\n".join(
@@ -964,6 +1067,8 @@ def _contradiction(
         if python_min is not None
         else "the floor up"
     )
+    if universe.artifacts is Artifacts.PER_PYTHON_MIN and start is not None:
+        floor = _python_min_range(start, universe.ranges)
     return (
         f"contradictory upstream constraints for {name!r}{where}\n"
         f"{quoted}\n"
@@ -997,6 +1102,12 @@ def _contradiction_on_build(
         f"satisfies them together{added}\n"
         "  resolve by hand"
     )
+
+
+def _python_min_range(start: int, starts: Sequence[int]) -> str:
+    """The pythons the variant built from python_min 3.``start`` covers."""
+    ceiling = python_min_ceiling(start, starts)
+    return f">={_MAJOR}.{start}{ceiling} (the python_min {_MAJOR}.{start} variant)"
 
 
 def _one_package(universe: Universe) -> str:

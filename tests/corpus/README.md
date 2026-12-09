@@ -212,6 +212,17 @@ a recipe uses is the maintainer's call. Blessing the four literal virtual
 package names does not reach `click`'s templated one, which is why that line is
 expanded over the values the variant takes rather than matched literally.
 
+## `python-min-variants/<feedstock>/`
+
+A noarch package built once per range of pythons, by giving `python_min`
+several values in the feedstock's `recipe/conda_build_config.yaml`, as
+conda-forge documents. One triple, laid out as `airflow-providers/`'s are, plus
+the variants file:
+
+| Entry | What it carries |
+|---|---|
+| `apache-airflow-providers-snowflake` | 6.22.0, whose upstream needs a connector >=5.1 on python 3.14 and snowpark, which caps the connector below 5, on older pythons. `recipe.yaml` is the recipe as written by hand from the documentation, with one `if: match(python_min, '>=3.14')` entry holding everything range-dependent; `old_recipe.yaml` is what merged after an earlier swage had written each of those dependencies as an entry of its own and dropped their notes |
+
 ## `v0/<feedstock>/meta.yaml`
 
 v0 recipes, for the conversion that turns them into v1 ones. **Inputs, not
@@ -293,6 +304,14 @@ these files are not, and keep the licenses they came with.
 - `airflow-providers/*/old_recipe.yaml` and `airflow-providers/*/recipe.yaml`
   come from the `apache-airflow-providers-*` conda-forge feedstocks,
   BSD-3-Clause.
+- `python-min-variants/*/pyproject.toml` is copied from
+  [apache/airflow](https://github.com/apache/airflow) at the provider's
+  release tag, under the same terms as `airflow-providers/`'s. The other
+  files come from the conda-forge feedstock the directory names,
+  BSD-3-Clause: `recipe.yaml` and `conda_build_config.yaml` from commit
+  `81a4bbb38098aba77b0e4651fb5e17f011d66882` of its pull request #89, and
+  `old_recipe.yaml` from `2b35d43be9a2462ece3e86682660adcbe613a50e` on its
+  default branch.
 - `google-cloud/*/recipe.yaml` comes from the `google-cloud-*` conda-forge
   feedstocks, BSD-3-Clause.
 - `compiled/*/` comes from the conda-forge feedstock its directory names,

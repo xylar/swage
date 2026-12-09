@@ -1,0 +1,7 @@
+# One noarch variant per range of python versions whose upstream requirements
+# differ; see recipe/recipe.yaml and
+# https://conda-forge.org/docs/how-to/advanced/noarch/#noarch-variants-for-different-python-version-ranges
+python_min:
+  # keep aligned with conda-forge-pinning
+  - "3.11"
+  - "3.14"

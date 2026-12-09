@@ -793,6 +793,7 @@ def plan_at(
         pinned=ci_support.pinned,
         conda_forge_floor=conda_forge_python_min(ci_support.files),
         others=others,
+        python_mins=ci_support.python_mins,
     )
     return plan if correction is None else replace(plan, correction=correction)
 

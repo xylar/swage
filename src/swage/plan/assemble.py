@@ -51,7 +51,16 @@ from .attribute import (
 )
 from .authored import maintainer_comments, repeated_header
 from .errors import PlanError
-from .grid import Reconciled, parse_marker, reconcile, settled_already
+from .grid import (
+    Artifacts,
+    Reconciled,
+    Universe,
+    parse_marker,
+    python_min_ceiling,
+    python_min_condition,
+    reconcile,
+    settled_already,
+)
 from .lines import ParsedLine, parse_line, spec_key
 from .markers import summarize_python
 from .model import PlannedConditional, PlannedEntry, PlannedRequirement
@@ -211,6 +220,9 @@ def plan_section(
     out_of_range: dict[str, str] = {}
     # The dependency carrying each expanded extra, for `_absorbed_captions`.
     carriers: dict[str, str] = {}
+    # Each range's line and note, for the dependencies whose ranges differ on
+    # a noarch output built once per `python_min` (DESIGN.md §9.3).
+    ranged: dict[str, tuple[tuple[str | None, str | None], ...]] = {}
     for name, variants, provenance in _upstream_groups(
         upstream,
         output.extras,
@@ -288,6 +300,16 @@ def plan_section(
             # (DESIGN.md §9.3 step 8).
             comments = ((f"# {note}",) if note else ()) + comments
             planned[name] = _planned_entry(name, result, provenance, comments)
+            if result.per_range:
+                ranged[name] = tuple(
+                    (
+                        None
+                        if specifier is None
+                        else _requirement_text(name, specifier),
+                        why,
+                    )
+                    for specifier, why in result.per_range
+                )
         for expansion, detail, source in _expansions(variants, config):
             carriers.setdefault(detail.removeprefix(_EMBEDDED), name)
             expanded = parse_line(expansion)
@@ -300,6 +322,25 @@ def plan_section(
             )
 
     _with_absorbed_captions(planned, carriers)
+
+    if universe.artifacts is Artifacts.PER_PYTHON_MIN and block.section == "run":
+        # Each variant's `python` line says which pythons it installs on, so it
+        # is derived from the ranges, and any line the recipe has is replaced.
+        ranged[_PYTHON] = tuple(
+            (_PYTHON_LINE + python_min_ceiling(start, universe.ranges), None)
+            for start in universe.ranges
+        )
+        # Conditional, so the recipe's own python lines are replaced whatever
+        # condition they sit under; `_by_python_min` writes the entry.
+        planned[_PYTHON] = PlannedConditional(
+            (
+                Conditional(
+                    python_min_condition(universe.ranges[0], universe.ranges),
+                    (Requirement(_PYTHON),),
+                ),
+            ),
+            Provenance("recipe-kept", f"recipe_owned.names:{_PYTHON}"),
+        )
 
     # Names this section already states inside a condition: an entry for one
     # explains that line rather than adding an unconditional one (v1 §3.3.4).
@@ -425,6 +466,7 @@ def plan_section(
         )
 
     planned = _with_preserved_comments(planned, preserved)
+    planned = _by_python_min(planned, ranged, universe, index.order)
     ordered = order_requirements(tuple(planned.values()), index.order)
     annotated = _with_extra_headers(ordered, output.extras, output.core)
     entries, generated = _with_expansion_markers(annotated)
@@ -446,6 +488,70 @@ def plan_section(
         temporary_additions=tuple(carried),
         trailing_comments=trailing,
     )
+
+
+#: The one line a noarch output built per `python_min` states in every branch.
+_PYTHON = "python"
+_PYTHON_LINE = "python >=${{ python_min }}"
+
+
+def _by_python_min(
+    planned: Mapping[str, PlannedEntry],
+    ranged: Mapping[str, tuple[tuple[str | None, str | None], ...]],
+    universe: Universe,
+    order: Mapping[str, int],
+) -> dict[str, PlannedEntry]:
+    """Every dependency whose ranges differ, as one entry with a branch per
+    range (DESIGN.md §9.3 step 11).
+
+    As conda-forge documents the build: two ranges are one `if:` on the
+    higher with an `else:`, and more are one entry per range. `python` comes
+    first in each branch and the rest follow upstream's order. A range's
+    note goes above its line in that branch; the comments the planned line
+    had go above its first appearance, and `python`'s above the entry.
+    """
+    if not ranged:
+        return dict(planned)
+    starts = universe.ranges
+    names = sorted(
+        ranged, key=lambda name: (name != _PYTHON, order.get(name, len(order)), name)
+    )
+    written = list(enumerate(starts))
+    if len(starts) == 2:
+        written.reverse()
+    seen: set[str] = set()
+    branches: list[tuple[int, tuple[Requirement, ...]]] = []
+    for position, start in written:
+        lines: list[Requirement] = []
+        for name in names:
+            text, note = ranged[name][position]
+            if text is None:
+                continue
+            above = () if name in seen or name == _PYTHON else planned[name].comments
+            seen.add(name)
+            lines.append(Requirement(text, ((f"# {note}",) if note else ()) + above))
+        if lines:
+            branches.append((start, tuple(lines)))
+
+    if len(starts) == 2 and len(branches) == 2:
+        (upper, then), (_, otherwise) = branches
+        conditionals: tuple[Conditional, ...] = (
+            Conditional(python_min_condition(upper, starts), then, otherwise),
+        )
+    else:
+        conditionals = tuple(
+            Conditional(python_min_condition(start, starts), lines)
+            for start, lines in sorted(branches)
+        )
+    first = planned[names[0]]
+    combined = PlannedConditional(
+        conditionals,
+        first.provenance,
+        first.comments if names[0] == _PYTHON else (),
+    )
+    kept = {name: entry for name, entry in planned.items() if name not in ranged}
+    kept[names[0]] = combined
+    return kept
 
 
 def _conditionally_stated(block: RequirementsBlock) -> frozenset[str]:

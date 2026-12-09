@@ -38,6 +38,7 @@ from .assemble import (
 from .attribute import Unexplained
 from .constrained import ExtraConstraint, transcribed_extras
 from .entry_points import EntryPointChange, plan_entry_points
+from .errors import PlanError
 from .findings import Finding, find
 from .model import PlannedEntry, PlannedRequirement
 from .output import Output, derive_outputs
@@ -46,6 +47,7 @@ from .python_min import (
     DroppedFloor,
     FloorChange,
     PythonMin,
+    RaisedFloor,
     reconcile_python_min,
 )
 from .removals import Removal
@@ -209,6 +211,7 @@ def plan_recipe(
     platforms: Sequence[str] = (),
     pinned: frozenset[str] = frozenset(),
     others: Mapping[str, tuple[str, ...]] = MappingProxyType({}),
+    python_mins: Sequence[str] = (),
 ) -> Plan:
     """Plan every section of every output.
 
@@ -216,6 +219,8 @@ def plan_recipe(
     recipe and `.ci_support` say about how the feedstock is built, and
     ``conda_forge_floor`` what `.ci_support` alone says of the floor;
     `derive_outputs` turns them into one `Output` each (DESIGN.md §9.1).
+    ``python_mins`` is every floor `.ci_support` builds from, where it builds
+    from several; ``python_min`` is then the lowest.
     ``upstream`` is a set of releases, one per archive a recipe builds
     (v1 §3.6). ``others`` is each whole-line comment another maintainer
     wrote, with who wrote it: kept whatever its wording, and a finding
@@ -227,10 +232,21 @@ def plan_recipe(
         python_min, change = reconcile_python_min(
             recipe, upstream, python_min, conda_forge_floor
         )
+        if python_mins and isinstance(change, RaisedFloor):
+            # `context.python_min` would override every variant (DESIGN.md
+            # §16).
+            raise PlanError(_raised_python_mins(change, python_mins))
     raised_skips, unskipped = reconcile_skip_floors(recipe, upstream, pythons)
     outputs = _skipped(
         derive_outputs(
-            recipe, config, python_min, pythons, platforms, pinned, upstream
+            recipe,
+            config,
+            python_min,
+            pythons,
+            platforms,
+            pinned,
+            upstream,
+            python_mins,
         ),
         raised_skips,
     )
@@ -370,6 +386,17 @@ def _skipped(
 def planned_skips(plan: Plan) -> dict[str, str]:
     """The plan as the writer takes it: skip condition path -> its new text."""
     return {skip.path: skip.text for skip in plan.raised_skips}
+
+
+def _raised_python_mins(change: RaisedFloor, python_mins: Sequence[str]) -> str:
+    return (
+        f"upstream supports no python below {change.to}, and this feedstock "
+        f"builds a noarch package from each of python_min "
+        f"{', '.join(python_mins)}\n"
+        f"    upstream requires-python: {change.requires_python}\n"
+        "  swage does not edit the python_min values the variants are built "
+        f"from: raise {change.was} in the recipe's variants file by hand"
+    )
 
 
 def planned_python_min(plan: Plan) -> tuple[str | None, bool]:
