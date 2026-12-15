@@ -251,22 +251,6 @@ retire:
   - blinker
   - markupsafe
 
-# Both bounds dodge releases that are on conda-forge and broken. Neither
-# package is a dependency of any output here -- they are dependencies of
-# dependencies, so nothing upstream declares a bound to tighten.
-temporary_requirements:
-  outputs:
-    airflow-with-all:
-      run:
-        - line: snowflake-connector-python !=4.4.0
-          reason: >-
-            4.4.0 is on conda-forge and fails to import. Drop this once the
-            release is gone from the channel or repodata-patched.
-        - line: pyexasol !=1.1.1,!=2.0.0
-          reason: >-
-            both releases are on conda-forge and unusable with this provider.
-            Drop this once they are gone from the channel or repodata-patched.
-
 # The bot bumps `version`; nothing bumps `task_sdk_version`, and
 # apache-airflow-core pins the task sdk exactly.
 source_versions: auto
