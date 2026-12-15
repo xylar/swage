@@ -174,6 +174,29 @@ def test_apache_airflow_keeps_its_own_name_against_grayskull() -> None:
     assert resolution.source == "config/name-map.yaml"
 
 
+@pytest.mark.parametrize("spelling", ["importlib_metadata", "importlib-metadata"])
+def test_importlib_metadata_resolves_past_its_alias(spelling: str) -> None:
+    """conda-forge publishes `importlib_metadata` as an alias of
+    `importlib-metadata`, and conda-smithy's linter hints on the alias.
+
+    Identity tries the spelling as written before the normalized one, and
+    grayskull's table has no entry, so without the global entry an upstream
+    that writes the underscore gets the alias. airflow's task-sdk and core
+    outputs did.
+    """
+    config = load_config(CONFIG_ROOT).for_feedstock("airflow")
+    resolver = NameResolver(
+        config.name_map,
+        StaticPackageIndex.of("importlib_metadata", "importlib-metadata"),
+    )
+
+    resolution = resolver.resolve(spelling)
+
+    assert resolution is not None
+    assert resolution.conda_name == "importlib-metadata"
+    assert resolution.source == "config/name-map.yaml"
+
+
 def test_no_feedstock_is_claimed_by_two_families() -> None:
     """Two globs matching one feedstock is a load-time question nobody asks.
 
