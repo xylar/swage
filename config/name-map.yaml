@@ -89,6 +89,9 @@ h3: h3-py
 hdfs: python-hdfs
 # conda-forge's `igraph` is the C library and `python-igraph` is the binding.
 igraph: python-igraph
+# conda-forge's `importlib_metadata` is an alias of this, and its linter hints
+# on the alias.
+importlib_metadata: importlib-metadata
 jsonpath_ng: jsonpath-ng
 # conda-forge publishes plotly's image export as `python-kaleido`.
 kaleido: python-kaleido
