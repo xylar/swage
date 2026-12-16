@@ -41,6 +41,11 @@ flit_core: flit-core
 # conda-forge's `flatbuffers` is the C++ library; the python bindings are
 # `python-flatbuffers`, which is what PyPI's `flatbuffers` publishes.
 flatbuffers: python-flatbuffers
+# PyPI's `flux-python` repackages the python bindings that `flux-core` builds,
+# and conda-forge's `flux-core` ships them, linux only. It installs no
+# `flux-python` dist-info, which `pip check` never asks for while the
+# requirement sits behind an extra.
+flux-python: flux-core
 # conda-forge splits this feedstock: the library itself is the -core output.
 google-cloud-bigquery: google-cloud-bigquery-core
 
