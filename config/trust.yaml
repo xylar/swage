@@ -337,20 +337,15 @@ auto:
       anywhere else in the fleet: where the build file states no version, the
       recipe's own line is kept exactly as written, template included, so a
       bound can only move if the build file itself carries one. Every current
-      diff for the six is line order alone -- nothing added, dropped or
+      diff for the two is line order alone -- nothing added, dropped or
       re-bounded -- and a library the build file stops naming is an
       upstream-dropped removal, which is held for review rather than merged.
-      `libnetcdf` is deliberately absent, and not for anything in its recipe:
-      it is the same shape as the six above. swage pushes and labels under a
-      maintainer's own account, which on a feedstock with nine maintainers is
-      a claim to standing. That standing is long on `proj.4` and recent on
-      `libnetcdf`, which is reason enough to keep a person in the loop there.
+      `esmf`, `geotiff`, `libnetcdf`, `netcdf-cxx4`, `netcdf-fortran`,
+      `parallelio` and `proj.4` are read the same way and are deliberately
+      absent: a new release of a compiled library can need work swage does
+      not read, so a person labels those.
     feedstocks:
       - cprnc
-      - geotiff
-      - netcdf-fortran
-      - parallelio
-      - proj.4
       - tempest-extremes
 
   # Compiled, but their dependencies come from where the noarch batches'
