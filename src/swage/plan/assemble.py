@@ -3,8 +3,8 @@
 `plan_section` is the core computation (DESIGN.md §9): `Output` says how the
 section's output is built, `reconcile` collapses a package's marker variants
 over that output's grid, `attribute` explains what is already in the recipe,
-`classify_removal` decides what may leave, and `order_requirements` puts the
-result in the order swage writes. Upstream's lines are computed first and the
+`classify_removal` decides what may leave, and `order_requirements` places
+what the recipe did not have. Upstream's lines are computed first and the
 recipe's folded in after, so a line upstream still declares is replaced and one
 it does not survives only by §9.5's rules. Nothing here authors a
 `run_constraints` entry (v1 §3.3.9).
@@ -64,7 +64,7 @@ from .grid import (
 from .lines import ParsedLine, parse_line, spec_key
 from .markers import summarize_python
 from .model import PlannedConditional, PlannedEntry, PlannedRequirement
-from .order import order_requirements
+from .order import EMBEDDED, Place, embedded_key, order_requirements
 from .output import Output
 from .prose import section_phrase
 from .removals import Removal, classify_removal
@@ -316,7 +316,7 @@ def plan_section(
                     for specifier, why in result.per_range
                 )
         for expansion, detail, source in _expansions(variants, config):
-            carriers.setdefault(detail.removeprefix(_EMBEDDED), name)
+            carriers.setdefault(detail.removeprefix(EMBEDDED), name)
             expanded = parse_line(expansion)
             planned.setdefault(
                 expanded.name,
@@ -386,6 +386,11 @@ def plan_section(
     )
 
     preserved: dict[str, tuple[str, ...]] = {}
+    # Where the recipe has each planned line, the first of several. A line
+    # inside a condition counts for its own name only where no entry of the
+    # section is filed under it.
+    places: dict[str, Place] = {}
+    inside: dict[str, Place] = {}
     for position, entry in enumerate(block.content.entries):
         if isinstance(entry, Conditional):
             key, kept, unaccounted, gone = _existing_conditional(
@@ -401,6 +406,21 @@ def plan_section(
                 settled_names,
                 excluded,
             )
+            stated = _keys_inside(entry, index, config, added, block, output.pinned)
+            for number, name in enumerate(stated):
+                inside.setdefault(name, (position, number))
+            # What is left of an entry swage split starts at its first line
+            # swage does not derive.
+            first = next(
+                (
+                    number
+                    for number, name in enumerate(stated)
+                    if name == key
+                    or not isinstance(planned.get(name), PlannedConditional)
+                ),
+                0,
+            )
+            places.setdefault(key, (position, first))
             if gone is not None:
                 # Config named every dependency inside, so the entry goes as a
                 # retired plain line does, and is not also reported to G1.
@@ -417,6 +437,7 @@ def plan_section(
         explanation = attribute(line, index, config.recipe_owned, added)
         pending = explanation if isinstance(explanation, Unexplained) else None
         key = _planned_key(line, explanation, block.section, output.pinned)
+        places.setdefault(key, (position, 0))
 
         if line.platform_expansions and isinstance(explanation, Provenance):
             # The `noarch_platform` idiom is read, kept as written and never
@@ -474,8 +495,11 @@ def plan_section(
 
     planned = _with_preserved_comments(planned, preserved)
     planned = _by_python_min(planned, ranged, universe, index.order)
-    ordered = order_requirements(tuple(planned.values()), index.order)
-    annotated = _with_extra_headers(ordered, output.extras, output.core)
+    headed = output.core or len(output.extras) > 1
+    ordered = order_requirements(
+        planned, {**inside, **places}, index.order, headed=headed
+    )
+    annotated = _with_extra_headers(ordered) if headed else ordered
     entries, generated = _with_expansion_markers(annotated)
     # A trailing remark has no requirement below it to be anchored to (v1 §6.1),
     # so it is carried explicitly.
@@ -624,6 +648,27 @@ def _requirement_text(name: str, specifier: str) -> str:
     return f"{name} {specifier}" if specifier else name
 
 
+def _keys_inside(
+    entry: Conditional,
+    index: AttributionIndex,
+    config: FeedstockConfig,
+    added: Sequence[AddedRequirement],
+    block: RequirementsBlock,
+    pinned: Container[str],
+) -> list[str]:
+    """What the plan files each line inside a conditional entry under."""
+    lines = [parse_line(requirement.text) for requirement in _inside(entry)]
+    return [
+        _planned_key(
+            line,
+            attribute(line, index, config.recipe_owned, added),
+            block.section,
+            pinned,
+        )
+        for line in lines
+    ]
+
+
 def _existing_conditional(
     entry: Conditional,
     position: int,
@@ -661,10 +706,7 @@ def _existing_conditional(
     explanations = [
         attribute(line, index, config.recipe_owned, added) for line in lines
     ]
-    keys = [
-        _planned_key(line, explanation, block.section, pinned)
-        for line, explanation in zip(lines, explanations, strict=True)
-    ]
+    keys = _keys_inside(entry, index, config, added, block, pinned)
 
     derived = {
         number
@@ -1112,9 +1154,7 @@ def _expansions(
         if entry is None:
             continue
         lines, source = entry
-        found.extend(
-            (line, f"embedded_extras:{requirement.key}", source) for line in lines
-        )
+        found.extend((line, f"{EMBEDDED}{requirement.key}", source) for line in lines)
     return found
 
 
@@ -1146,7 +1186,7 @@ def _with_absorbed_captions(
     Such an expansion plans no line of its own, so it gets no markers, and a
     reader of the recipe cannot tell it was considered (DESIGN.md §16).
     """
-    expanded = {_embedded_key(entry) for entry in planned.values()}
+    expanded = {embedded_key(entry) for entry in planned.values()}
     for key, name in carriers.items():
         if key in expanded or name not in planned:
             continue
@@ -1214,17 +1254,12 @@ def _in_reading_order(
 
 def _with_extra_headers(
     ordered: Sequence[PlannedEntry],
-    listed_extras: Sequence[str],
-    core: bool,
 ) -> tuple[PlannedEntry, ...]:
     """Introduce each extra's dependencies with a header naming it (v1 §6).
 
-    Only where the section holds lines from more than one source; an output
+    Only for a section holding lines from more than one source; an output
     drawing one extra and no core says which in its name.
     """
-    if not core and len(listed_extras) < 2:
-        return tuple(ordered)
-
     result: list[PlannedEntry] = []
     current: str | None = None
     for entry in ordered:
@@ -1280,19 +1315,6 @@ def _without_repeated_headers(
     )
 
 
-#: How `_expansions` labels a line it spliced in, which is what lets the
-#: markers below find those lines again after ordering has moved them.
-_EMBEDDED = "embedded_extras:"
-
-
-def _embedded_key(entry: PlannedEntry) -> str | None:
-    """The `name[extra]` an expansion line stands in for, or None."""
-    provenance = entry.provenance
-    if provenance.origin != "config-add" or not provenance.detail.startswith(_EMBEDDED):
-        return None
-    return provenance.detail[len(_EMBEDDED) :].partition(" (")[0]
-
-
 def _with_expansion_markers(
     ordered: Sequence[PlannedEntry],
 ) -> tuple[tuple[PlannedEntry, ...], tuple[str, ...]]:
@@ -1305,7 +1327,7 @@ def _with_expansion_markers(
     result: list[PlannedEntry] = []
     open_key: str | None = None
     for entry in ordered:
-        key = _embedded_key(entry)
+        key = embedded_key(entry)
         before: list[str] = []
         if open_key is not None and key != open_key:
             before.append(f"# end {open_key}")

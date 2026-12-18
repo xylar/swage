@@ -679,6 +679,37 @@ def test_preserved_conditionals_keep_the_order_the_recipe_had(
     )
 
 
+def test_a_dependency_stated_under_two_conditions_stays_where_the_first_is(
+    write_tree: WriteTree,
+) -> None:
+    """`libcst` lists `pyyaml`, `pyyaml-ft`, then `pyyaml` again, each for its
+    own pythons. Placed at the last of its lines, `pyyaml` trades places with
+    the dependency between them.
+    """
+    upstream = """\
+[project]
+name = "demo"
+version = "1.0"
+requires-python = ">=3.10"
+dependencies = [
+    "exceptiongroup>=1.0; python_version < '3.11'",
+    "grpcio>=1.33.1; python_version < '3.13'",
+    "grpcio>=1.67.0; python_version >= '3.13'",
+]
+"""
+    recipe = WITH_CONDITIONALS[: WITH_CONDITIONALS.index("    - fasteners")] + (
+        '    - if: match(python, ">=3.13")\n      then: grpcio >=1.67.0\n'
+        '    - if: match(python, "<3.11")\n      then: exceptiongroup >=1.0\n'
+        '    - if: match(python, "<3.13")\n      then: grpcio >=1.33.1\n'
+    )
+    section = _plan_run(write_tree, recipe, upstream)
+    assert [entry.name for entry in section.entries] == [
+        "python",
+        "grpcio",
+        "exceptiongroup",
+    ]
+
+
 def test_a_python_condition_compares_versions_rather_than_strings() -> None:
     """A bare `python < "3.13"` is a *string* comparison, and gets 3.9 wrong.
 

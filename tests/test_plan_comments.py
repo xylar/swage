@@ -186,27 +186,30 @@ requirements:
     ]
 
 
-def test_a_maintainer_comment_moves_with_its_dependency(
+def test_a_maintainer_comment_stays_above_its_dependency(
     write_tree: WriteTree,
 ) -> None:
     """Anchored to the requirement, not to a position in the list.
 
-    Upstream declares `requests` before `numpy`, so planning reorders this
-    section. A comment that stayed where it was would end up describing
-    `numpy` -- valid YAML and silently false, which is what ruled out
-    conda-recipe-manager (design-v1.md 3.1).
+    Upstream declares `requests` before `numpy` and the recipe has them the
+    other way round, which stands (DESIGN.md §9.6). With `numpy` missing, it
+    is added below `requests` rather than between it and its comment.
     """
-    recipe = """\
+    note = "# pinned high because the old wheels are broken on aarch64"
+    recipe = f"""\
 requirements:
   run:
     - python
     - numpy >=1.26.0
-    # pinned high because the old wheels are broken on aarch64
+    {note}
     - requests >=2.31.0
 """
     lines, _ = _plan(write_tree, recipe, (), core=True)
+    assert lines.index(note) == lines.index("requests >=2.31.0") - 1
+    assert lines.index("numpy >=1.26.0") < lines.index(note)
 
-    note = "# pinned high because the old wheels are broken on aarch64"
+    without = recipe.replace("    - numpy >=1.26.0\n", "")
+    lines, _ = _plan(write_tree, without, (), core=True)
     assert lines.index(note) == lines.index("requests >=2.31.0") - 1
     assert lines.index("requests >=2.31.0") < lines.index("numpy >=1.26.0")
 
@@ -569,17 +572,14 @@ def test_a_package_stated_twice_over_a_build_string_keeps_both_lines(
     lines, _ = _plan(write_tree, BUILD_PINNED, (), core=True)
 
     assert lines == [
-        "python",
-        "requests >=2.31.0",
-        "# tightest of upstream's floors (python >=3.13)",
-        "numpy >=1.26.0",
-        # Neither line is upstream's, so both land in the trailing block
-        # design-v1.md 6 puts conda-forge's own additions in -- together, and
-        # with the note still above the pair it is about.
         "# need to list hdf5 twice to get version pinning from variants and",
         "# build pinning from ${{ mpi_prefix }}",
         "hdf5",
         "hdf5 * ${{ mpi_prefix }}_*",
+        "python",
+        "requests >=2.31.0",
+        "# tightest of upstream's floors (python >=3.13)",
+        "numpy >=1.26.0",
     ]
 
 
@@ -607,7 +607,8 @@ def test_the_bracket_spelling_of_a_build_string_keeps_both_lines_too(
     """
     lines, _ = _plan(write_tree, BUILD_BRACKETED, (), core=True)
 
-    assert lines[-2:] == ["hdf5", "hdf5 [build=${{ mpi_prefix }}_*]"]
+    start = lines.index("hdf5")
+    assert lines[start : start + 2] == ["hdf5", "hdf5 [build=${{ mpi_prefix }}_*]"]
 
 
 #: Two extras' worth of dependencies, spaced apart the way a maintainer groups

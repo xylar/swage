@@ -1,20 +1,22 @@
-"""Ordering tests (design-v1.md 6, 11).
+"""Ordering tests (DESIGN.md §9.6).
 
-The rule that rules out the obvious implementation is that upstream-derived
-requirements keep *upstream's* order rather than being sorted. Alphabetizing
-them would make every swage diff against upstream unreadable.
+A line the recipe has keeps its place; only a new one is placed, and only the
+lines under a comment swage writes are gathered.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-
-import pytest
+import random
+from collections.abc import Mapping, Sequence
 
 from swage.plan import PlannedRequirement, Provenance, order_requirements
 from swage.plan.attribute import KEPT_UNEXPLAINED
+from swage.plan.order import Place
 
 UPSTREAM_ORDER = {"apache-airflow": 0, "requests": 1, "databricks": 2, "pandas": 3}
+
+PYTHON = "python >=${{ python_min }}"
+PIN = "${{ pin_subpackage(name, exact=True) }}"
 
 
 def _upstream(text: str) -> PlannedRequirement:
@@ -38,194 +40,230 @@ def _added(text: str) -> PlannedRequirement:
     return PlannedRequirement(text, Provenance("config-add", "config/f.yaml"))
 
 
-def _texts(*entries: PlannedRequirement) -> list[str]:
-    return _ordered(entries, UPSTREAM_ORDER)
+def _expansion(text: str, key: str) -> PlannedRequirement:
+    return PlannedRequirement(
+        text, Provenance("config-add", f"embedded_extras:{key} (config/f.yaml)")
+    )
 
 
 def _ordered(
-    entries: tuple[PlannedRequirement, ...], order: Mapping[str, int]
+    recipe: Sequence[PlannedRequirement],
+    new: Sequence[PlannedRequirement] = (),
+    order: Mapping[str, int] = UPSTREAM_ORDER,
+    *,
+    headed: bool = False,
+    places: Mapping[str, Place] | None = None,
 ) -> list[str]:
-    """The lines in the order swage writes them.
-
-    Every entry here is a plain line; ordering a dependency stated per python
-    range is `test_plan_split.py`'s subject.
+    """The lines as swage writes them, given what the recipe has, in its
+    order, and what it does not.
     """
-    return [
-        entry.text
-        for entry in order_requirements(entries, order)
-        if isinstance(entry, PlannedRequirement)
-    ]
+    if places is None:
+        places = {entry.text: (number, 0) for number, entry in enumerate(recipe)}
+    entries = order_requirements(
+        # New lines first, since the plan computes upstream's before it reads
+        # the recipe: the result must not depend on it.
+        {entry.text: entry for entry in (*new, *recipe)},
+        places,
+        order,
+        headed=headed,
+    )
+    return [entry.text for entry in entries if isinstance(entry, PlannedRequirement)]
 
 
-def test_upstream_requirements_keep_upstream_order() -> None:
-    """Not alphabetical -- that is what keeps diffs against upstream legible."""
-    assert _texts(
+def test_the_recipes_lines_stay_where_they_are() -> None:
+    """Neither `python` first nor upstream's order is a reason to move one."""
+    recipe = [
         _upstream("pandas >=2.3.3"),
-        _upstream("apache-airflow >=2.11.0"),
-        _upstream("requests >=2.27"),
-    ) == ["apache-airflow >=2.11.0", "requests >=2.27", "pandas >=2.3.3"]
-
-
-def test_python_then_pip_come_first() -> None:
-    assert _texts(
-        _upstream("requests >=2.27"),
         _kept("pip"),
-        _kept("python >=${{ python_min }}"),
-    ) == ["python >=${{ python_min }}", "pip", "requests >=2.27"]
-
-
-def test_python_precedes_a_pin_subpackage_line() -> None:
-    """159 run sections in the fleet do this; 2 do the reverse."""
-    assert _texts(
-        _kept("${{ pin_subpackage(name, exact=True) }}"),
-        _kept("python >=${{ python_min }}"),
-    ) == ["python >=${{ python_min }}", "${{ pin_subpackage(name, exact=True) }}"]
-
-
-def test_structural_lines_come_before_upstream_ones() -> None:
-    assert _texts(
-        _upstream("requests >=2.27"),
-        _kept("${{ pin_subpackage(name, exact=True) }}"),
-        _kept("python >=${{ python_min }}"),
-    ) == [
-        "python >=${{ python_min }}",
-        "${{ pin_subpackage(name, exact=True) }}",
-        "requests >=2.27",
-    ]
-
-
-def test_conda_forge_only_additions_trail_and_are_alphabetized() -> None:
-    """They have no upstream order to inherit, so alphabetical is the answer."""
-    assert _texts(
         _added("zstandard >=0.20"),
-        _upstream("requests >=2.27"),
-        _added("grpcio-gcp >=0.2.2"),
-    ) == ["requests >=2.27", "grpcio-gcp >=0.2.2", "zstandard >=0.20"]
-
-
-def test_a_kept_line_swage_cannot_explain_trails_rather_than_leading() -> None:
-    """`recipe-kept` is an allowlist, and this line is not on it.
-
-    It carries that origin as a placeholder, so ordering on the origin alone
-    put a dependency swage could not account for above every upstream line in
-    the section. It belongs where it will sit once somebody writes it into
-    `add_requirements`, so that documenting a line does not also move it.
-    """
-    assert _texts(
+        _kept(PIN),
         _unexplained("psycopg2-binary >=2.9.10"),
-        _upstream("requests >=2.27"),
-        _kept("python >=${{ python_min }}"),
+        _kept(PYTHON),
+        _upstream("apache-airflow >=2.11.0"),
         _added("grpcio-gcp >=0.2.2"),
-    ) == [
-        "python >=${{ python_min }}",
-        "requests >=2.27",
-        "grpcio-gcp >=0.2.2",
-        "psycopg2-binary >=2.9.10",
+    ]
+    assert _ordered(recipe) == [entry.text for entry in recipe]
+
+
+def test_a_new_line_follows_its_nearest_upstream_predecessor() -> None:
+    recipe = [
+        _kept(PYTHON),
+        _upstream("pandas"),
+        _upstream("requests"),
+        _upstream("apache-airflow"),
+    ]
+    assert _ordered(recipe, [_upstream("databricks")]) == [
+        PYTHON,
+        "pandas",
+        "requests",
+        "databricks",
+        "apache-airflow",
     ]
 
 
-def test_an_extra_is_ordered_with_the_rest_of_upstream() -> None:
-    assert _texts(
-        _extra("pandas >=1.3.0", "pandas"),
-        _upstream("apache-airflow >=2.11.0"),
-    ) == ["apache-airflow >=2.11.0", "pandas >=1.3.0"]
-
-
-def test_the_whole_ordering_in_one_case() -> None:
-    assert _texts(
-        _added("grpcio-gcp >=0.2.2"),
-        _extra("pandas >=1.3.0", "pandas"),
-        _kept("${{ pin_subpackage(name, exact=True) }}"),
-        _upstream("requests >=2.27"),
-        _kept("python >=${{ python_min }}"),
-        _upstream("apache-airflow >=2.11.0"),
-    ) == [
-        "python >=${{ python_min }}",
-        "${{ pin_subpackage(name, exact=True) }}",
-        "apache-airflow >=2.11.0",
-        "requests >=2.27",
-        "pandas >=1.3.0",
-        "grpcio-gcp >=0.2.2",
+def test_a_new_line_with_no_predecessor_goes_before_its_successor() -> None:
+    recipe = [_kept(PYTHON), _upstream("pandas"), _upstream("requests")]
+    assert _ordered(recipe, [_upstream("apache-airflow")]) == [
+        PYTHON,
+        "pandas",
+        "apache-airflow",
+        "requests",
     ]
 
 
-def test_structural_lines_keep_the_order_they_arrived_in() -> None:
-    """swage has no basis for choosing between a compiler and a stdlib line."""
-    assert _texts(
-        _kept("${{ compiler('c') }}"),
-        _kept("${{ stdlib('c') }}"),
-    ) == ["${{ compiler('c') }}", "${{ stdlib('c') }}"]
+def test_new_lines_follow_the_structure_where_nothing_else_is_upstreams() -> None:
+    """In upstream's order, above the conda-forge-only lines."""
+    recipe = [_kept(PYTHON), _kept("pip"), _unexplained("zlib")]
+    new = [_upstream("pandas"), _upstream("requests")]
+    assert _ordered(recipe, new) == [PYTHON, "pip", "requests", "pandas", "zlib"]
 
 
-def test_an_upstream_line_missing_from_the_index_sorts_last_not_first() -> None:
+def test_new_conda_forge_only_lines_go_last_alphabetized() -> None:
+    recipe = [_added("zlib"), _upstream("requests")]
+    new = [_added("zstandard"), _added("grpcio-gcp")]
+    assert _ordered(recipe, new) == ["zlib", "requests", "grpcio-gcp", "zstandard"]
+
+
+def test_a_line_missing_from_the_index_goes_after_the_rest_of_upstreams() -> None:
     """Position 0 would be the default for a missing key and is badly wrong."""
-    assert _texts(
-        _upstream("mystery >=1.0"),
-        _upstream("apache-airflow >=2.11.0"),
-    ) == ["apache-airflow >=2.11.0", "mystery >=1.0"]
+    recipe = [_upstream("apache-airflow"), _upstream("pandas")]
+    assert _ordered(recipe, [_upstream("mystery")]) == [
+        "apache-airflow",
+        "pandas",
+        "mystery",
+    ]
 
 
-def test_ordering_is_idempotent() -> None:
-    """`format(format(x)) == format(x)` (design-v1.md 6)."""
-    entries = (
-        _added("grpcio-gcp >=0.2.2"),
-        _upstream("requests >=2.27"),
-        _kept("python >=${{ python_min }}"),
-        _upstream("apache-airflow >=2.11.0"),
-    )
-    once = order_requirements(entries, UPSTREAM_ORDER)
-    assert order_requirements(once, UPSTREAM_ORDER) == once
-
-
-@pytest.mark.parametrize("section", ["host", "run"])
-def test_an_empty_section_orders_to_nothing(section: str) -> None:
-    assert order_requirements((), UPSTREAM_ORDER) == ()
-
-
-def test_an_embedded_expansion_stays_beside_the_line_it_explains() -> None:
-    """A `# start`/`# end` block is an island, not a trailing addition.
-
-    `pure-sasl`, `thrift` and `thrift_sasl` stand in for `pyhive[hive-pure-sasl]`
-    and belong under the `pyhive` line. Treating them as ordinary
-    `add_requirements` scatters them into the alphabetized trailing block,
-    away from the only line that explains them (design-v1.md 6).
+def test_a_new_line_does_not_split_an_entry_of_the_recipe() -> None:
+    """`requests` and `pandas` are stated under one condition, and a line
+    between them would leave the condition written twice.
     """
-    order = {"pyhive": 0, "pure-sasl": 0, "thrift": 0, "thrift_sasl": 0, "jmespath": 1}
-    entries = (
-        _upstream("pyhive >=0.7.0"),
-        _added("pure-sasl >=0.6.2"),
-        _added("thrift >=0.10.0"),
-        _added("thrift_sasl >=0.1.0"),
-        _upstream("jmespath >=0.7.0"),
+    recipe = [_upstream("requests"), _upstream("pandas"), _added("zlib")]
+    places = {"requests": (0, 0), "pandas": (0, 1), "zlib": (1, 0)}
+    assert _ordered(recipe, [_upstream("databricks")], places=places) == [
+        "requests",
+        "pandas",
+        "databricks",
+        "zlib",
+    ]
+    assert _ordered(
+        [_upstream("pandas"), _upstream("requests")],
+        [_upstream("apache-airflow")],
+        places={"pandas": (0, 0), "requests": (0, 1)},
+    ) == ["apache-airflow", "pandas", "requests"]
+
+
+PYHIVE = {"pyhive": 0, "pure-sasl": 0, "thrift": 0, "jmespath": 1}
+
+
+def test_a_new_expansion_follows_its_parent_in_configs_order() -> None:
+    """The `# start`/`# end` markers cover one run of lines (design-v1.md 6)."""
+    expansion = [
+        _expansion("thrift", "pyhive[sasl]"),
+        _expansion("pure-sasl", "pyhive[sasl]"),
+    ]
+    assert _ordered(
+        [_upstream("jmespath"), _upstream("pyhive")], expansion, PYHIVE
+    ) == [
+        "jmespath",
+        "pyhive",
+        "thrift",
+        "pure-sasl",
+    ]
+
+
+def test_an_expansion_the_recipe_has_is_gathered_at_its_first_line() -> None:
+    recipe = [
+        _expansion("thrift", "pyhive[sasl]"),
+        _upstream("jmespath"),
+        _expansion("pure-sasl", "pyhive[sasl]"),
+    ]
+    assert _ordered(recipe, [_upstream("pyhive")], PYHIVE) == [
+        "pyhive",
+        "thrift",
+        "pure-sasl",
+        "jmespath",
+    ]
+
+
+EXTRAS = {"requests": 0, "click": 1, "pandas": 2, "pyarrow": 3, "redis": 4}
+
+
+def test_an_extras_lines_are_gathered_below_what_is_not_an_extras() -> None:
+    """The header describes every line under it, so `click` cannot follow one.
+
+    Within a block, and from block to block, the recipe's order stands, and a
+    conda-forge-only line may still follow one.
+    """
+    recipe = [
+        _kept(PYTHON),
+        _extra("redis", "redis"),
+        _upstream("requests"),
+        _extra("pyarrow", "pandas"),
+        _upstream("click"),
+        _added("zlib"),
+    ]
+    assert _ordered(recipe, [_extra("pandas", "pandas")], EXTRAS, headed=True) == [
+        PYTHON,
+        "requests",
+        "click",
+        "redis",
+        "pandas",
+        "pyarrow",
+        "zlib",
+    ]
+
+
+def test_an_extras_lines_stay_put_where_no_header_is_written() -> None:
+    """An output drawing one extra and no core has no header to explain."""
+    recipe = [_extra("pyarrow", "pandas"), _kept(PYTHON), _extra("pandas", "pandas")]
+    assert _ordered(recipe, (), EXTRAS) == ["pyarrow", PYTHON, "pandas"]
+
+
+def test_an_expansion_goes_under_its_parents_header() -> None:
+    order = {"requests": 0, "pandas": 1, "sqlalchemy": 1, "redis": 2}
+    new = [_expansion("sqlalchemy", "pandas[sql]"), _extra("redis", "redis")]
+    assert _ordered(
+        [_upstream("requests"), _extra("pandas", "pandas")], new, order, headed=True
+    ) == ["requests", "pandas", "sqlalchemy", "redis"]
+
+
+def test_an_empty_section_orders_to_nothing() -> None:
+    assert _ordered([]) == []
+
+
+_NAMES = ("apache-airflow", "requests", "databricks", "pandas", "zlib", "alpha")
+
+
+def test_ordering_moves_nothing_it_need_not_and_settles() -> None:
+    """Ordering the result again changes nothing, whatever the section holds;
+    and where no comment gathers lines, the recipe's keep their order.
+    """
+    make = (
+        _upstream,
+        _kept,
+        _added,
+        _unexplained,
+        lambda text: _extra(text, "x"),
+        lambda text: _expansion(text, "requests[y]"),
     )
-    assert _ordered(entries, order) == [
-        "pyhive >=0.7.0",
-        "pure-sasl >=0.6.2",
-        "thrift >=0.10.0",
-        "thrift_sasl >=0.1.0",
-        "jmespath >=0.7.0",
-    ]
-
-
-def test_an_expansion_keeps_the_order_config_wrote_it_in() -> None:
-    """Sharing the parent's position means a stable sort leaves them alone."""
-    order = {"pandas": 0, "sqlalchemy": 0, "adbc-driver-sqlite": 0}
-    entries = (
-        _upstream("pandas >=2.3.3"),
-        _added("sqlalchemy >=2.0.36"),
-        _added("adbc-driver-sqlite >=1.2.0"),
-    )
-    assert _ordered(entries, order) == [
-        "pandas >=2.3.3",
-        "sqlalchemy >=2.0.36",
-        "adbc-driver-sqlite >=1.2.0",
-    ]
-
-
-def test_a_positionless_addition_still_trails() -> None:
-    """Only an expansion inherits a position; add_requirements does not."""
-    entries = (_added("grpcio-gcp >=0.2.2"), _upstream("requests >=2.27"))
-    assert _ordered(entries, UPSTREAM_ORDER) == [
-        "requests >=2.27",
-        "grpcio-gcp >=0.2.2",
-    ]
+    chance = random.Random(0)
+    for _ in range(2000):
+        names = chance.sample(_NAMES, len(_NAMES))
+        known = chance.randint(0, len(names))
+        headed = chance.random() < 0.5
+        entries = {name: chance.choice(make)(name) for name in names}
+        had, new = names[:known], names[known:]
+        once = _ordered(
+            [entries[name] for name in had],
+            [entries[name] for name in new],
+            headed=headed,
+        )
+        assert sorted(once) == sorted(names)
+        assert _ordered([entries[name] for name in once], headed=headed) == once
+        expanded = any(
+            entry.provenance.detail.startswith("embedded_extras:")
+            for entry in entries.values()
+        )
+        if not headed and not expanded:
+            assert [name for name in once if name in had] == had

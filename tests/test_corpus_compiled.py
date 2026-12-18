@@ -599,18 +599,16 @@ def test_a_name_that_leaves_host_and_is_in_the_block_is_still_held() -> None:
     assert planned.cross_compiled == ("pyproj",)
 
 
-def test_a_host_swage_only_reorders_is_not_held() -> None:
-    """Ordering is swage's (design-v1.md 6) and says nothing about mirroring.
+def test_a_host_declared_in_another_order_is_left_as_written() -> None:
+    """Upstream's order is not a reason to move a line (DESIGN.md §9.6).
 
-    Declaring what the recipe already lists, in upstream's order rather than
-    the recipe's, moves `setuptools` above `cython` and changes no requirement.
-    Half of what this gate stopped across the fleet was exactly that.
+    Declaring what the recipe already lists, `setuptools` above `cython` where
+    the recipe has them the other way round, changes nothing.
     """
     declares = NOTHING_DECLARED.replace(
         "requires = []", 'requires = ["setuptools", "cython"]'
     )
     recipe, planned = plan("pyproj", declares)
     before = recipe.blocks["/requirements/host"].content.texts()
-    after = planned_blocks(planned)["/requirements/host"].texts()
-    assert before != after and sorted(before) == sorted(after)
+    assert planned_blocks(planned)["/requirements/host"].texts() == before
     assert planned.cross_compiled == ()
