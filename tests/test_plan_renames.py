@@ -223,8 +223,8 @@ def test_an_upstream_declaration_is_rendered_beside_a_pinned_line(
 
     assert [item.text for item in section.requirements] == [
         "python >=${{ python_min }}",
-        "hdf5 >=1.14.2",
         "hdf5 * ${{ mpi_prefix }}_*",
+        "hdf5 >=1.14.2",
     ]
 
 

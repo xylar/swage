@@ -815,11 +815,23 @@ which is a finding (v1 §3.3.11).
 
 ### 9.6 Ordering, the test matrix, and entry points
 
-**Order** (v1 §6): recipe-owned first (`python`, `pip`, the pins); then
-upstream-declared lines in upstream's source order, with an
-`embedded_extras` expansion in its parent's position and delimited by
-swage's markers; then conda-forge-only additions, alphabetized, including a
-line kept without provenance. Clauses within a constraint: floor, ceiling,
+**Order.** A line the recipe has stays where it is, `python` and `pip`
+included, and a changed constraint is written in place (§16). A new line goes:
+
+- upstream-declared: after the line nearest before it in upstream's source
+  order, else before the line nearest after it, else after the recipe-owned
+  lines. Never between two lines the recipe states in one entry.
+- conda-forge-only: last, alphabetized among the new ones.
+
+Lines under a header or between markers swage writes are gathered, because
+the comment describes every line it covers. An `embedded_extras` expansion
+stands at the first of its lines the recipe has, else after its parent. An
+extra's block (v1 §6) does the same, below the last line that is not an
+extra's, and a conda-forge-only line may follow it. The entry of §9.3 step 11
+stands where the recipe has `python`. Of several recipe lines that become
+one, the first gives the place.
+
+Clauses within a constraint: floor, ceiling,
 exclusions in upstream's order, and an exclusion the floor or ceiling
 already rules out is **dropped**. Comments swage writes: the collapse note,
 the extra-block headers (v1 §6), and a caption on a
@@ -2052,6 +2064,18 @@ it and the commit that carried it.
   the reason is not rendered into the recipe, where a maintainer's own
   comment already survives. Commit "Let an output leave out a run
   dependency".
+- **The recipe's order stands** (§9.6). v1 §6 put each section in one order
+  for the whole fleet: `python` and `pip`, then upstream's order, then the
+  rest alphabetized. Maintainers choose an order too, and a bot that undoes
+  it on every update is a poor collaborator. In the live sweep of
+  2026-12-09, 98 of the 437 rendered recipes had existing lines moved, 66 of
+  them with more than one maintainer, and in 15 the order was the whole
+  change. Replayed under this rule, only
+  apache-airflow-providers-snowflake moves any, where step 11 joins several
+  lines into one entry. What is given up is one order across the fleet, and
+  with it a recipe that reads line for line against upstream's list. Clause
+  order within a constraint is unchanged. Commit "Keep the order a recipe
+  lists its requirements in".
 
 ---
 

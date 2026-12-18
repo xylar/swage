@@ -263,17 +263,15 @@ KNOWN_DIFFERENCES: dict[str, tuple[str, tuple[str, ...] | None]] = {
         "python-kubernetes >=35.0.0,<37.0.0,!=36.0.0",
         ("python-kubernetes",),
     ),
-    # Two things, both deliberate. The same PEP 685 normalization as
-    # apache-hive above, on an extra header: this sdist's pyproject.toml says
-    # `bigquery_v2` where its PKG-INFO says `bigquery-v2`. And design-v1.md 6
-    # rule 2 puts `python` first in a section, ahead of the `pin_subpackage`
-    # line this recipe leads with.
+    # The same PEP 685 normalization as apache-hive above, on an extra header:
+    # this sdist's pyproject.toml says `bigquery_v2` where its PKG-INFO says
+    # `bigquery-v2`.
     #
     # It also carries the corpus's only hand-written note *inside* a
     # requirements block, which swage renders and therefore does not preserve.
     # `exclude` records a deliberate omission (design-v1.md 3.3.13); nothing yet
     # records a remark about a line that is present.
-    "google-cloud-bigquery": ("# from the bigquery-v2 extra", ("python",)),
+    "google-cloud-bigquery": ("# from the bigquery-v2 extra", None),
     # The grayskull workaround, and swage retiring it (design-v1.md 3.2).
     # grayskull drops the extra from `google-api-core[grpc]<3.0.0,>=2.25.0`, so
     # this recipe carries the requirement as two lines: a constrained
@@ -294,9 +292,6 @@ KNOWN_DIFFERENCES: dict[str, tuple[str, tuple[str, ...] | None]] = {
         "google-api-core-grpc >=2.25.0,<3.0.0",
         ("google-api-core-grpc", "google-api-core"),
     ),
-    # design-v1.md 6 rule 2 again: this recipe's host section is alphabetized, so
-    # `pip` precedes `python`. The fleet agrees with the rule 159 sections to 2.
-    "google-cloud-storage": ("python ${{ python_min }}.*", ("python",)),
 }
 
 

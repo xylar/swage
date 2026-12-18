@@ -181,9 +181,10 @@ Code": one signature per post.
   the fleet's 14 newest bot pull requests. Those are reported as
   `READY TO MERGE` with a link, and a person presses the button. Do not add a
   merge back without reading v1 §5.2.2 first.
-- **Dependency order follows upstream source order**, not alphabetical.
-  `python` and `pip` come first where they apply; conda-forge-only additions form
-  a separate alphabetized trailing block. See v1 §6.
+- **Dependency order is the recipe's.** swage never moves a line a maintainer
+  placed, `python` and `pip` included. Only a new line is placed: an upstream
+  one after its nearest neighbor in upstream's source order, a conda-forge-only
+  one last. See `DESIGN.md` §9.6, which replaces v1 §6 on this.
 - **A v0→v1 conversion is never a pull request of its own.** A feedstock still
   on the old format waits until it has a version to bump, and the conversion
   rides along with that update. `NEEDS MIGRATION` in a fleet audit describes
