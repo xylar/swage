@@ -24,6 +24,7 @@ __all__ = ["Removal", "classify_removal"]
 Fate = Literal[
     "kept",
     "retired",
+    "excluded",
     "upstream-dropped",
     "out-of-range",
     "never-upstream",
@@ -35,8 +36,8 @@ Fate = Literal[
 class Removal:
     """What should happen to a line the current upstream does not ask for.
 
-    ``upstream-dropped``, ``out-of-range`` and ``retired`` are acted on, under
-    G8's policy (DESIGN.md §9.5). The rest are kept.
+    ``upstream-dropped`` and ``out-of-range`` are acted on under G8's policy,
+    ``retired`` and ``excluded`` always (DESIGN.md §9.5). The rest are kept.
     """
 
     fate: Fate
@@ -54,7 +55,12 @@ class Removal:
     @property
     def removed(self) -> bool:
         """Whether swage should actually drop this line."""
-        return self.fate in {"upstream-dropped", "out-of-range", "retired"}
+        return self.fate in {
+            "upstream-dropped",
+            "out-of-range",
+            "retired",
+            "excluded",
+        }
 
 
 def classify_removal(
@@ -67,6 +73,7 @@ def classify_removal(
     retire: Container[str] = frozenset(),
     out_of_range: Mapping[str, str] = MappingProxyType({}),
     built_for: str = "",
+    excluded: Container[str] = frozenset(),
 ) -> Removal:
     """Decide the fate of one line the current upstream does not declare.
 
@@ -82,6 +89,18 @@ def classify_removal(
             fate="kept",
             text=line.text,
             reason="conda-forge structure, not an upstream dependency",
+        )
+
+    # Before `contains`, as out of range is below: upstream declares this
+    # package, and config says this output ships without it.
+    if normalize_name(line.name) in excluded:
+        return Removal(
+            fate="excluded",
+            text=line.text,
+            reason=(
+                f"upstream declares {line.name!r}, and config's `exclude` "
+                "leaves it out of this output"
+            ),
         )
 
     # Before `contains`, which would answer yes: upstream declares this package,

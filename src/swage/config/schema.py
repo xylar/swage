@@ -314,6 +314,24 @@ class Override(_Model):
         return self
 
 
+class Excluded(_Model):
+    """A dependency upstream declares that this output ships without, though
+    conda-forge has it (DESIGN.md §9.5).
+    """
+
+    reason: str
+
+    @model_validator(mode="after")
+    def _says_why(self) -> Excluded:
+        said = self.reason.strip()
+        if not said or said.lower() == "todo":
+            raise ValueError(
+                "needs a reason saying why the package does not need a "
+                "dependency upstream declares"
+            )
+        return self
+
+
 class OutputRun(_Model):
     """What an existing output's ``run`` section should be built from."""
 
@@ -326,6 +344,9 @@ class OutputRun(_Model):
     #: Upstream extras this output deliberately does not fold in, and what opts
     #: the feedstock into exhaustiveness (G3, v1 §4).
     skip: tuple[str, ...] = ()
+    #: Package name -> why this output leaves it out of `run`. Never reaches
+    #: `host`, which may need the same package to build with.
+    exclude: dict[str, Excluded] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _normalized(self) -> OutputRun:

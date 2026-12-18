@@ -74,6 +74,7 @@ def output_for(
     pythons: Sequence[int] = (),
     platforms: Sequence[str] = (),
     python_ceiling: Version | None = None,
+    excluded: frozenset[str] = frozenset(),
 ) -> Output:
     """An `Output` for planning one section, from the build model alone.
 
@@ -100,6 +101,7 @@ def output_for(
         cross_compiled=False,
         core=core,
         extras=tuple(extras),
+        excluded=excluded,
     )
 
 

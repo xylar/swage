@@ -213,6 +213,9 @@ def plan_section(
         block.section, upstream, config, output.core
     )
 
+    # `host` may build with what `run` ships without (DESIGN.md §9.5).
+    excluded = output.excluded if block.section == "run" else frozenset()
+
     planned: dict[str, PlannedEntry] = {}
     applied: list[AppliedOverride] = []
     settled: list[AppliedOverride] = []
@@ -232,6 +235,8 @@ def plan_section(
         config.embedded_extras,
         output.from_extras,
     ):
+        if _is_excluded(name, variants, excluded):
+            continue
         absent = _not_packaged(name, variants, config)
         if absent is not None:
             if provenance.mapping is not None:
@@ -383,7 +388,7 @@ def plan_section(
     preserved: dict[str, tuple[str, ...]] = {}
     for position, entry in enumerate(block.content.entries):
         if isinstance(entry, Conditional):
-            key, kept, unaccounted, retired = _existing_conditional(
+            key, kept, unaccounted, gone = _existing_conditional(
                 entry,
                 position,
                 block,
@@ -394,11 +399,12 @@ def plan_section(
                 output.pinned,
                 output.name,
                 settled_names,
+                excluded,
             )
-            if retired is not None:
+            if gone is not None:
                 # Config named every dependency inside, so the entry goes as a
                 # retired plain line does, and is not also reported to G1.
-                removals.append(retired)
+                removals.append(gone)
                 continue
             preserved[key] = maintainer_comments(entry.comments, others)
             unexplained.extend(unaccounted)
@@ -446,6 +452,7 @@ def plan_section(
             retire=config.retire,
             out_of_range=out_of_range,
             built_for=built_for,
+            excluded=excluded,
         )
         removals.append(removal)
         # A line swage removes is G8's subject, or config's, and not G1's: G1's
@@ -628,6 +635,7 @@ def _existing_conditional(
     pinned: Container[str] = frozenset(),
     label: str = "",
     overruled: Container[str] = frozenset(),
+    excluded: Container[str] = frozenset(),
 ) -> tuple[str, PlannedEntry | None, tuple[Unexplained, ...], Removal | None]:
     """What becomes of a conditional entry the recipe already has (DESIGN.md
     §9.4).
@@ -635,7 +643,8 @@ def _existing_conditional(
         Replaced, where swage plans one of its dependencies conditionally.
         Refused, where swage plans one as a plain line, unless ``overruled``
         already carries the decision. Retired, where `retire` covers every
-        dependency inside and upstream declares none of them here. Preserved
+        dependency inside and upstream declares none of them here. Excluded,
+        where the output's `exclude` covers every one. Preserved
         otherwise, byte for byte, its dependencies still attributed.
 
         The key is the planned name where the entry is replaced, and its position
@@ -677,6 +686,7 @@ def _existing_conditional(
             pinned,
             label,
             overruled,
+            excluded,
         )
 
     for key, explanation in zip(keys, explanations, strict=True):
@@ -709,9 +719,11 @@ def _existing_conditional(
             )
         return key, None, (), None
 
-    retired = _retired_conditional(entry, lines, index, config)
-    if retired is not None:
-        return f"{_CONDITIONAL}{position}", None, (), retired
+    gone = _excluded_conditional(entry, lines, excluded) or _retired_conditional(
+        entry, lines, index, config
+    )
+    if gone is not None:
+        return f"{_CONDITIONAL}{position}", None, (), gone
 
     return (
         f"{_CONDITIONAL}{position}",
@@ -758,6 +770,20 @@ def _under_variant(explanation: Attribution, blessed: VariantCondition) -> Prove
 
 def _normalized_condition(condition: str) -> str:
     return "".join(condition.split())
+
+
+def _excluded_conditional(
+    entry: Conditional, lines: Sequence[ParsedLine], excluded: Container[str]
+) -> Removal | None:
+    """The removal for a conditional `exclude` accounts for whole, or None."""
+    if not lines or any(normalize_name(line.name) not in excluded for line in lines):
+        return None
+    names = ", ".join(repr(line.name) for line in lines)
+    return Removal(
+        fate="excluded",
+        text=inline_text(entry),
+        reason=f"config's `exclude` leaves {names} out of this output",
+    )
 
 
 def _retired_conditional(
@@ -971,6 +997,18 @@ def _implicit_backend(
             "(upstream declares no build system)",
         )
         for text in config.default_build_requires
+    )
+
+
+def _is_excluded(
+    name: str, variants: Sequence[UpstreamRequirement], excluded: Container[str]
+) -> bool:
+    """Whether config leaves this dependency out, by upstream's name or
+    conda's.
+    """
+    return any(
+        normalize_name(spelling) in excluded
+        for spelling in (name, *(variant.name for variant in variants))
     )
 
 

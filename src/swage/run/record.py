@@ -643,12 +643,14 @@ def _entry_lines(entries: Sequence[Entry]) -> Iterator[tuple[str, _Stated]]:
 
 def _why_dropped(removal: Removal) -> str:
     """What sends the reader to the evidence for one removal: the release, the
-    pythons, or the `retire` entry.
+    pythons, or the config entry.
     """
     if removal.declared_for:
         return f"declared for {removal.declared_for}"
     if removal.fate == "retired":
         return "retired in config"
+    if removal.fate == "excluded":
+        return "excluded in config"
     if removal.dropped_in:
         return f"absent in {removal.dropped_in}"
     return "absent upstream"

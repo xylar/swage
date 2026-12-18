@@ -154,6 +154,38 @@ since `extras_as_outputs.skip` belongs to the other shape and borrowing it
 would mean declaring an output-naming suffix on a feedstock that publishes no
 extras as outputs at all.
 
+## `outputs[].run.exclude`
+
+A run dependency upstream declares that the conda package does not need, though
+conda-forge has it.
+
+```yaml
+# config/feedstocks/esmpy.yaml
+outputs:
+  esmpy:
+    run:
+      core: true
+      exclude:
+        setuptools-git-versioning:
+          reason: >-
+            only the build uses it. Upstream lists it to run as a workaround
+            for installing esmpy with pip on python 3.10 and later, and the
+            recipe patches it out of the installed metadata.
+```
+
+swage leaves the package out of that output's `run` requirements, and deletes
+the line if the recipe has it. `host` is untouched, so a package that is needed
+only to build with stays there. `reason` is required.
+
+The entry needs `core: true` on an output that takes upstream's own
+dependencies, as any `outputs` entry does.
+
+A package upstream still declares in its installed metadata fails `pip check`
+when it is missing, so the recipe usually has to patch it out as well.
+
+**Not for a package conda-forge lacks**, which is `not_packaged`, nor for a line
+upstream does not declare, which is [`retire`](names.md#retire).
+
 ## `embedded_extras`
 
 What a **dependency's** extra pulls in, written out by hand.
