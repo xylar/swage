@@ -1,5 +1,16 @@
 feedstock: esmpy
 
+outputs:
+  esmpy:
+    run:
+      core: true
+      exclude:
+        setuptools-git-versioning:
+          reason: >-
+            only the build uses it. Upstream lists it to run as a workaround
+            for installing esmpy with pip on python 3.10 and later, and the
+            recipe patches it out of the installed metadata.
+
 add_requirements:
   host:
     - line: esmf ==${{ version }} nompi_*
