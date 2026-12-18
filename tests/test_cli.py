@@ -181,6 +181,13 @@ def test_config_shows_every_key_that_applies(
         "run_constraints:\n"
         "  cryptography:\n"
         "    extra: crypto\n"
+        "outputs:\n"
+        "  demo:\n"
+        "    run:\n"
+        "      core: true\n"
+        "      exclude:\n"
+        "        build-helper:\n"
+        "          reason: only the build uses it\n"
         "retire:\n"
         "  - google-api-core\n",
         encoding="utf-8",
@@ -196,6 +203,8 @@ def test_config_shows_every_key_that_applies(
     assert "constraint:        numpy <3" in out
     assert "numpy 3 has not been tested here" in out
     assert "run constraint:    cryptography tracks extra crypto" in out
+    assert "  exclude:         build-helper" in out
+    assert "only the build uses it" in out
     assert "retire:            google-api-core" in out
     assert "recipe owned:      python, pip" in out
 

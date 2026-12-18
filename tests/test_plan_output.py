@@ -313,6 +313,26 @@ def test_an_output_folding_extras_in_keeps_their_order_and_its_selections(
     assert dict(output.from_extras) == {"export": frozenset({"zarr", "pandas"})}
 
 
+def test_an_output_carries_what_config_excludes_from_it_alone(
+    write_tree: WriteTree,
+) -> None:
+    config = _tree(
+        write_tree,
+        "feedstock: demo\n"
+        "outputs:\n"
+        "  demo:\n"
+        "    run:\n"
+        "      core: true\n"
+        "      exclude:\n"
+        "        Build_Helper:\n"
+        "          reason: only the build uses it\n",
+    ).for_feedstock("demo")
+    _, output, metapackage = derive_outputs(read_recipe(SPLIT), config, None)
+
+    assert output.excluded == {"build-helper"}
+    assert metapackage.excluded == frozenset()
+
+
 # --- one package per platform for every python --------------------------------
 
 #: `pinecone`'s shape: an `abi3` build, one package per target, each installed

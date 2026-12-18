@@ -77,7 +77,8 @@ Three things swage says have no key, and no config file will make them go away:
   Which release swage reconciles against, and where that release's declaration
   lives.
 - **[Extras](config/extras.md)** — `extras_as_outputs`, `outputs`,
-  `embedded_extras`. What becomes of an upstream extra.
+  `outputs[].run.exclude`, `embedded_extras`. What becomes of an upstream extra,
+  and of a dependency a package ships without.
 - **[Names and requirement lines](config/names.md)** — `name_map`,
   `add_requirements`, `temporary_requirements`, `retire`, `constraints`,
   `temporary_constraints`,

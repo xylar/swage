@@ -88,6 +88,8 @@ class Output:
     from_extras: Mapping[str, frozenset[str]] = field(
         default_factory=lambda: MappingProxyType({})
     )
+    #: The packages config leaves out of this output's `run`, normalized.
+    excluded: frozenset[str] = frozenset()
     #: The requirements blocks swage plans, in `PLANNED_SECTIONS` order.
     sections: tuple[RequirementsBlock, ...] = ()
     #: The minor each artifact's range starts at, on a noarch output built
@@ -177,6 +179,7 @@ def derive_outputs(
             output,
             roles.get(output.name or "", ((), True)),
             selections.get(output.name or "", {}),
+            _excluded(config, output.name),
             python_min,
             pythons,
             platforms,
@@ -191,6 +194,7 @@ def _derive(
     output: RecipeOutput,
     role: tuple[tuple[str, ...], bool],
     from_extras: Mapping[str, frozenset[str]],
+    excluded: frozenset[str],
     python_min: PythonMin | None,
     pythons: Sequence[int],
     platforms: Sequence[str],
@@ -242,6 +246,7 @@ def _derive(
         core=core,
         extras=extras,
         from_extras=from_extras,
+        excluded=excluded,
         sections=tuple(
             block
             for name in PLANNED_SECTIONS
@@ -352,6 +357,14 @@ def _same_release(upstream: RecipeUpstream | None, first: str, second: str) -> b
     if upstream is None:
         return True
     return upstream.for_output(first) is upstream.for_output(second)
+
+
+def _excluded(config: FeedstockConfig, name: str | None) -> frozenset[str]:
+    """The packages config leaves out of this output's `run`."""
+    configured = config.outputs.get(name or "")
+    if configured is None:
+        return frozenset()
+    return frozenset(normalize_name(package) for package in configured.run.exclude)
 
 
 def output_selections(config: FeedstockConfig) -> dict[str, dict[str, frozenset[str]]]:

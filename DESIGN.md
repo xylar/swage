@@ -353,11 +353,12 @@ Every key in v1 §4 and `config/schema.py` keeps its name, shape and meaning:
 `removals`, `dynamic_dependencies`, `test_matrix`, `source_versions`,
 `entry_points`; the `defaults.yaml` keys `default_build_requires` and `pure_python_build_tools`;
 `trust.yaml`'s batches; `name-map.yaml`, `cmake-map.yaml`, `link-map.yaml`.
-v2 adds one, `grayskull`, and `grayskull.yaml`'s batches (§5.3).
+v2 adds `grayskull`, with `grayskull.yaml`'s batches (§5.3), and
+`outputs[].run.exclude` (§9.5).
 
 The validators stay (v1 §4): `reason:` required on every override,
-`not_packaged`, `built_everywhere`, `variant_conditions`, trust batch and
-grayskull batch; a
+`not_packaged`, `exclude`, `built_everywhere`, `variant_conditions`, trust
+batch and grayskull batch; a
 name in at most one of the three constraint keys; extra names PEP 685
 normalized; an extra in at most one of `extras` and `skip`.
 
@@ -583,6 +584,7 @@ class Output:
     core: bool                     # draws upstream's runtime dependencies
     extras: tuple[str, ...]        # extras drawn whole, in config's order
     from_extras: Mapping[str, frozenset[str]]   # packages drawn from an extra
+    excluded: frozenset[str]       # packages config leaves out of `run`
     sections: tuple[RequirementsBlock, ...]     # the blocks swage plans: host, run
     ranges: tuple[int, ...]        # PER_PYTHON_MIN: the minor each range starts at
 ```
@@ -617,6 +619,7 @@ Derivation, per output:
   one platform, are a stop.
   For an arch output it is not stated and its absence is not an error
   (v1 §3.3.3).
+- `excluded` comes from `outputs[package].run.exclude`.
 - `core`, `extras`, `from_extras` come from `outputs[package].run` and
   `extras_as_outputs`; `core: true` and no extras for an output config does
   not mention. Such an output whose `run` pins, unconditionally, a sibling
@@ -797,12 +800,16 @@ not `add_requirements`; `add_requirements` or `temporary_requirements`;
 nowhere — a finding whose remedy is `add_requirements` or dropping the line.
 
 Removal: `upstream-dropped` and `out-of-range` are acted on under
-`removals: auto` and held under `review`. `retired` is acted on
-unconditionally, because config said what the line is. A line any of the
-three removes is not also an `unaccounted` finding, which is about lines the
+`removals: auto` and held under `review`. `retired` and `excluded` are acted
+on unconditionally, because config said what the line is. A line any of the
+four removes is not also an `unaccounted` finding, which is about lines the
 recipe keeps (§16). `never-upstream` and
 `unclassified` are never removed: kept and reported. `not_packaged` keeps a
 dependency out and is an error the day conda-forge packages it (v1 §3.2.3).
+`outputs[].run.exclude` keeps one out that conda-forge does package: it is
+not planned in that output's `run`, and a line for it is removed. `host` is
+unaffected. A conditional entry goes only where `exclude` covers every
+dependency in it.
 An upstream extra that disappears is not a removal; it orphans an output,
 which is a finding (v1 §3.3.11).
 
@@ -815,7 +822,7 @@ swage's markers; then conda-forge-only additions, alphabetized, including a
 line kept without provenance. Clauses within a constraint: floor, ceiling,
 exclusions in upstream's order, and an exclusion the floor or ceiling
 already rules out is **dropped**. Comments swage writes: the collapse note,
-the `exclude` reason, the extra-block headers (v1 §6), and a caption on a
+the extra-block headers (v1 §6), and a caption on a
 dependency whose expanded extra upstream already covers line for line (§16).
 
 **Conditions are folded** once the section is ordered: adjacent entries
@@ -2035,6 +2042,16 @@ it and the commit that carried it.
   the variants file to a person. The conditions use single quotes, as the
   documentation does, so a recipe written from it is unchanged. Commit
   "Build a noarch package once per python_min range".
+- **`outputs[].run.exclude` exists after all** (§5.1, §9.1, §9.5). It was
+  left out above because no feedstock needed it. esmpy does: upstream lists
+  setuptools-git-versioning to run, with a comment saying it should not be
+  needed, the recipe patches it out, and swage added it back on
+  conda-forge/esmpy-feedstock#95. It covers `run` alone, as v1 §3.3.13 drew
+  it, because esmpy needs the same package in `host`. Two things differ from
+  v1's design. The entry holds a `reason:` as every other such key does, and
+  the reason is not rendered into the recipe, where a maintainer's own
+  comment already survives. Commit "Let an output leave out a run
+  dependency".
 
 ---
 

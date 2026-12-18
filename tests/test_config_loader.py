@@ -756,6 +756,21 @@ def test_not_packaged_needs_a_reason(write_tree: WriteTree) -> None:
         load_config(root)
 
 
+def test_exclude_needs_a_reason(write_tree: WriteTree) -> None:
+    root = write_tree(
+        {
+            "defaults.yaml": DEFAULTS,
+            "feedstocks/demo.yaml": (
+                "feedstock: demo\noutputs:\n  demo:\n    run:\n"
+                "      core: true\n      exclude:\n"
+                "        build-helper:\n          reason: TODO\n"
+            ),
+        }
+    )
+    with pytest.raises(ConfigError, match="reason"):
+        load_config(root)
+
+
 def test_not_packaged_merges_per_package_name(write_tree: WriteTree) -> None:
     """Most-specific-wins: an entry is a statement about one dependency."""
     root = write_tree(

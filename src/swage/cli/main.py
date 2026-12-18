@@ -1347,6 +1347,9 @@ def _print_feedstock(tree: ConfigTree, feedstock: str) -> None:
         print(f"  core:            {output.run.core}")
         print(f"  extras:          {', '.join(output.run.extras) or '-'}")
         print(f"  skip:            {', '.join(output.run.skip) or '-'}")
+        for package, left_out in output.run.exclude.items():
+            print(f"  exclude:         {package}")
+            print(f"{'':19}{left_out.reason}")
     for section, added in resolved.add_requirements.every.items():
         _print_additions(f"add to {section}", added)
     for named, sections in resolved.add_requirements.per_output.items():
