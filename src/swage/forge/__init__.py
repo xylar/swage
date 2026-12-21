@@ -48,7 +48,15 @@ from .index import (
     load_grayskull_layer,
     load_package_index,
 )
-from .inspection import HINT, SWITCH_SUBJECT, UPDATE, Inspection, plan_inspection
+from .inspection import (
+    HINT,
+    RETIRED,
+    SWITCH_SUBJECT,
+    UPDATE,
+    UPDATES,
+    Inspection,
+    plan_inspection,
+)
 from .pulls import AUTOMERGE, arm_automerge
 from .repo import (
     CLONES,
@@ -87,8 +95,10 @@ __all__ = [
     "GRAYSKULL_URL",
     "HINT",
     "RECIPE_V1",
+    "RETIRED",
     "SWITCH_SUBJECT",
     "UPDATE",
+    "UPDATES",
     "Author",
     "BotPullRequest",
     "CheckState",

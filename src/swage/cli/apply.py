@@ -16,8 +16,6 @@ from swage.config import ConfigError, ConfigTree, FeedstockConfig
 from swage.forge import (
     COMMIT_SUBJECT,
     CONVERSION_SUBJECT,
-    HINT,
-    SWITCH_SUBJECT,
     BotPullRequest,
     Checkout,
     Commit,
@@ -78,8 +76,9 @@ WOULD_COMMIT = "would commit to {branch}: {commits}"
 _KINDS = {
     CONVERSION_SUBJECT: "the conversion",
     COMMIT_SUBJECT: "the dependency update",
-    SWITCH_SUBJECT: f"the switch to {HINT}",
 }
+#: What the switch's subject begins with, whichever value it writes.
+_SETS = "Set bot.inspection to "
 
 #: Said where swage committed something the next build needs a rerender for,
 #: which `apply` leaves to whoever pushes.
@@ -222,4 +221,6 @@ def _committed(plan: Plan, migration: Migration | None, said: str) -> Acted:
 def _kind(commit: Commit) -> str:
     """What one of `update`'s commits is, in a few words."""
     subject = commit.message.partition("\n")[0]
+    if subject.startswith(_SETS):
+        return f"the switch of bot.inspection to {subject.removeprefix(_SETS)}"
     return _KINDS.get(subject, subject)

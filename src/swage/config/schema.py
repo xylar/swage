@@ -55,8 +55,8 @@ __all__ = [
 TrustLevel = Literal["never", "propose", "auto"]
 
 #: What swage sets `bot.inspection` in a feedstock's `conda-forge.yml` to where
-#: it says `update-grayskull` (DESIGN.md §5.3). One value: the other direction
-#: is a person's to take.
+#: it says `update` (DESIGN.md §5.3). One value: the other direction is a
+#: person's to take.
 GrayskullPolicy = Literal["hint"]
 
 #: Whether an upstream-dropped removal may merge unattended (DESIGN.md §5.3; v1
@@ -738,8 +738,8 @@ class TrustBatch(_Batch):
 
 
 class GrayskullBatch(_Batch):
-    """A group of feedstocks switched to `hint-grayskull` together (DESIGN.md
-    §5.3).
+    """A group of feedstocks whose bot is switched to `hint` together
+    (DESIGN.md §5.3).
     """
 
     _earned: ClassVar[str] = "the switch"
@@ -788,7 +788,7 @@ class TrustList(_Model):
 
 class GrayskullList(_Model):
     """``config/grayskull.yaml``: the feedstocks whose `conda-forge.yml` swage
-    switches from `update-grayskull` to `hint-grayskull` (DESIGN.md §5.3).
+    switches from `bot.inspection: update` to `hint` (DESIGN.md §5.3).
 
     Keyed by the value, as `trust.yaml` is by the rung, so the whole set is
     one thing to read.

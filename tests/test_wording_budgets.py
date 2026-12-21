@@ -157,7 +157,7 @@ def test_every_comment_on_a_push_fits_whatever_it_changed(
     declared_in = planned.plan.upstream.declared_in
     for trust in ("auto", "propose"):
         config = replace(planned.config, trust=trust)
-        for switched in (False, True):
+        for switched in ("", "hint"):
             for rerender in (False, True):
                 comment = refusal_comment(
                     planned.release,
@@ -173,7 +173,7 @@ def test_every_comment_on_a_push_fits_whatever_it_changed(
                     # changed, a reconciliation alone included; that is the
                     # rerender request's, not this sentence's.
                     assert words(comment_body(comment)) <= COMMENT_BODY, comment
-    for switched in (False, True):
+    for switched in ("", "hint"):
         comment = automerge_comment(planned.release, declared_in, switched, edits=edits)
         assert words(comment_body(comment)) <= COMMENT_BODY, comment
         comment = rerender_comment(planned.release, declared_in, switched, edits)
@@ -198,7 +198,7 @@ def test_the_comment_fits(planned: Planned) -> None:
 
 @pytest.mark.parametrize("planned", PLANNED, ids=lambda p: p.name)
 def test_the_comment_carrying_the_switch_fits(planned: Planned) -> None:
-    """Every comment the switch to hint-grayskull adds a sentence to: beside a
+    """Every comment the switch to `hint` adds a sentence to: beside a
     change, alone, at both rungs, with a list or without, and on a conversion.
     """
     declared_in = planned.plan.upstream.declared_in
@@ -207,17 +207,20 @@ def test_the_comment_carrying_the_switch_fits(planned: Planned) -> None:
             config = replace(planned.config, trust=trust)
             for changed in (True, False):
                 comment = refusal_comment(
-                    planned.release, findings, config, True, declared_in, changed
+                    planned.release, findings, config, "hint", declared_in, changed
                 )
                 assert words(comment_body(comment)) <= COMMENT_BODY, comment
         comment = migration_comment(
-            planned.release, findings, ("conda_build_tool", "conda_install_tool"), True
+            planned.release,
+            findings,
+            ("conda_build_tool", "conda_install_tool"),
+            "hint",
         )
         assert words(comment_body(comment)) <= COMMENT_BODY, comment
     for changed in (True, False):
-        comment = automerge_comment(planned.release, declared_in, True, changed)
+        comment = automerge_comment(planned.release, declared_in, "hint", changed)
         assert words(comment_body(comment)) <= COMMENT_BODY, comment
-    for switched in (False, True):
+    for switched in ("", "hint"):
         comment = rerender_comment(planned.release, declared_in, switched)
         assert words(comment_body(comment)) <= COMMENT_BODY, comment
 
@@ -279,8 +282,17 @@ def test_the_commit_message_fits(planned: Planned) -> None:
         assert words(commit_body(message)) <= COMMIT_BODY, body
 
 
-def test_the_switch_message_fits() -> None:
-    message = switch_message()
+@pytest.mark.parametrize(
+    ("was", "to"),
+    [
+        ("update-grayskull", "hint"),
+        ("hint-grayskull", "hint"),
+        ("update-grayskull", "update"),
+    ],
+)
+def test_the_switch_message_fits(was: str, to: str) -> None:
+    """Both reasons, each at its longest spelling."""
+    message = switch_message(was, to)
     subject, _, _ = message.partition("\n")
     assert len(subject) <= COMMIT_SUBJECT
     assert words(commit_body(message)) <= COMMIT_BODY, commit_body(message)

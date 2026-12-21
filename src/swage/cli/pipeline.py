@@ -84,8 +84,6 @@ __all__ = [
     "NO_DISTRIBUTION",
     "NO_SUCH_FEEDSTOCK",
     "PLANNED_AGAINST_CONVERSION",
-    "SWITCH_NOTE",
-    "SWITCH_ONLY",
     "UNMAINTAINED",
     "Act",
     "Acted",
@@ -101,6 +99,8 @@ __all__ = [
     "plan_pull",
     "pushed_note",
     "select_feedstocks",
+    "switch_note",
+    "switch_only",
 ]
 
 #: Said of a pull request swage has a change ready for and will not push,
@@ -149,16 +149,18 @@ DAMAGED_CONVERSION = (
 )
 
 
-#: Said of a pull request whose push switches the bot to `hint-grayskull`
-#: (DESIGN.md §5.3), in a dry run and a run that wrote alike.
-SWITCH_NOTE = (
-    "conda-forge.yml: update-grayskull -> hint-grayskull, in a commit of its own"
-)
+def switch_note(was: str, to: str = HINT) -> str:
+    """Said of a pull request whose push sets `bot.inspection` to `hint`
+    (DESIGN.md §5.3), in a dry run and a run that wrote alike.
+    """
+    return f"conda-forge.yml: bot.inspection {was} -> {to}, in a commit of its own"
 
 
-#: The line beside a pull request whose recipe already matches and whose push
-#: is the switch alone.
-SWITCH_ONLY = "recipe already matches; conda-forge.yml goes to hint-grayskull"
+def switch_only(to: str = HINT) -> str:
+    """The line beside a pull request whose recipe already matches and whose
+    push is the switch alone.
+    """
+    return f"recipe already matches; conda-forge.yml's bot.inspection goes to {to}"
 
 
 def pushed_note(sha: str) -> str:
@@ -591,7 +593,7 @@ def consider(
 
     notes = (*converted_notes, *acted.notes)
     if switching and not alone:
-        notes = (SWITCH_NOTE, *notes)
+        notes = (switch_note(inspection.was, inspection.to), *notes)
     if inspection.note:
         notes = (*notes, inspection.note)
     if pull is not None:
@@ -612,11 +614,12 @@ def consider(
         decision=decision,
         previous=previous,
         upstream_source=upstream_location(plan.recipe, config),
-        reason=acted.reason or (SWITCH_ONLY if alone else ""),
+        reason=acted.reason or (switch_only(inspection.to) if alone else ""),
         notes=notes,
         stopped=acted.stopped,
         pushed=acted.pushed,
-        inspection=HINT if switching else "",
+        inspection=inspection.to if switching else "",
+        inspection_was=inspection.was if switching else "",
     )
 
 
@@ -626,19 +629,21 @@ def _inspection(
     ref: str,
     conversion: Migration | None,
 ) -> Inspection:
-    """What becomes of `conda-forge.yml` at ``ref`` (DESIGN.md §5.3):
-    nothing, unless config switches the feedstock. A conversion is already
-    rewriting the file, so the switch is made to what it wrote.
+    """What becomes of `conda-forge.yml` at ``ref`` (DESIGN.md §5.3): a
+    retired spelling of `hint` is switched to `hint` wherever swage writes,
+    and `update` where config says so. A conversion is already rewriting the
+    file, so the switch is made to what it wrote.
 
     A read that fails leaves the file alone and says so; the recipe is
     still worth its own push.
     """
-    if config.hint_grayskull is None:
+    if config.trust == "never":
         return Inspection()
     text = conversion.forge_config_text if conversion is not None else None
     try:
         repo = f"conda-forge/{config.feedstock}-feedstock"
-        return plan_inspection(github, repo, ref, text)
+        update = config.hint_grayskull is not None
+        return plan_inspection(github, repo, ref, text, update=update)
     except ForgeError as exc:
         return Inspection(
             note=f"conda-forge.yml could not be read: {failure_reason(exc)}"

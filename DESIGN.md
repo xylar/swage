@@ -386,14 +386,20 @@ the same way; stating either in both places is refused. The loader is generated 
   `source_versions: review` the hold is `self-conflict`, and swage makes no
   edit: §1 says it authors the entry under `auto` alone (v1 §3.6.5).
 - **`grayskull: hint`** — switch the feedstock's `conda-forge.yml` from
-  `bot.inspection: update-grayskull` to `hint-grayskull`, in a commit of its
-  own on the next bot pull request swage pushes to (§9.8). Under
-  `update-grayskull` the bot rewrites the requirements swage reconciles, and
-  a merge on green CI takes grayskull's reading over upstream's; under
-  `hint-grayskull` it lists the same differences in its pull request's
-  description. Named per feedstock, like a rung, and never by a family. One
-  value, because going back is a person's decision, and swage does not undo
-  it (§9.8). Refused beside `trust: never`, where swage writes nothing.
+  `bot.inspection: update` to `hint`, in a commit of its own on the next bot
+  pull request swage pushes to (§9.8). Under `update` the bot rewrites the
+  requirements swage reconciles from a recipe rattler-build generates, and a
+  merge on green CI takes that reading over upstream's; under `hint` it
+  lists the same differences in its pull request's description. Every older
+  spelling is switched too: `update-grayskull` and `update-all`, and
+  `hint-grayskull` and `hint-all`, which the linter refuses. Named per
+  feedstock, like a rung, and never by a family. One value, because going
+  back is a person's decision, and swage does not undo it (§9.8). Refused
+  beside `trust: never`, where swage writes nothing. The key is named for
+  the setting it first replaced. On a feedstock config does not name, swage
+  still respells what the linter refuses as the value the bot reads it as:
+  `hint-grayskull` and `hint-all` as `hint`, `update-grayskull` and
+  `update-all` as `update` (§9.8, §16).
 - **`entry_points: reconcile | manual`** — whether an output's list is kept
   in step with upstream or is conda-forge's own (v1 §3.3.15). Not a proving
   period: there is nothing to promote.
@@ -948,7 +954,7 @@ diff.
 
 `Decision` is a pure function of `(plan.findings, unchanged, trust, ci)`
 and of whether the subject is a pull request, where `unchanged` is
-`plan.unchanged` with no switch to `hint-grayskull` outstanding, and the
+`plan.unchanged` with no switch to `hint` outstanding, and the
 order is the precedence:
 
 ```
@@ -1010,19 +1016,21 @@ label off and the one asking for a rerender have no words to spare (§3.2):
 where the push holds a convention, they say only that the recipe was
 updated, and the commit says what (§16).
 
-**The switch to `hint-grayskull` is part of the change** (§5.3). Where
-config names the feedstock and `conda-forge.yml` at the pull request's head
-says `update-grayskull`, the push carries one more commit, after the
-recipe's, whose message is the reason. A recipe that already matches is
+**The switch to `hint` is part of the change** (§5.3). Where
+`conda-forge.yml` at the pull request's head says `update` or an older
+spelling of it on a feedstock config names, or a spelling the linter
+refuses on any feedstock swage writes to, the push carries one more commit,
+after the recipe's, whose message is the reason. A recipe that already matches is
 pushed for the switch alone and decided like any change: labeled on `auto`,
 left on `propose`, withheld with the rest by a withholding finding. The
 comment gains four words naming the switch rather than a second comment —
 a clause, on a conversion — and the commit carries the why, because the
 longest comment had five words to spare (§3.2). The edit is one line, checked by parsing
 the file on both sides of it; a shape it cannot reach is a note for a person.
-Where the file's history holds swage's switch and the file says
-`update-grayskull` again, somebody put it back, and swage leaves it with a
-note: that is a decision, and not one swage argues with. An audit plans no
+Where the file's history holds swage's switch and the file says `update`
+again, somebody put it back, and swage leaves it with a note: that is a
+decision, and not one swage argues with. A respelling is made whatever the
+history says, since it changes nothing the bot reads. An audit plans no
 switch, because nothing is pushed on a default branch.
 
 What decides that a comment is owed is `plan.unchanged`, not the outcome. A
@@ -2076,6 +2084,31 @@ it and the commit that carried it.
   with it a recipe that reads line for line against upstream's list. Clause
   order within a constraint is unchanged. Commit "Keep the order a recipe
   lists its requirements in".
+- **`bot.inspection` says `hint`, and is not left to the default** (§5.3,
+  §9.8). On 2026-12-20 the bot dropped grayskull (conda-forge-bot#7457).
+  `bot.inspection` now takes `hint`, `update` or `disabled`, the linter
+  refuses every other value, and an admin migration rewrote each default
+  branch's `-grayskull` and `-all` values to their stem. Of the 155
+  feedstocks config names, 125 came out at `hint` and 30 at `update`, under
+  which the bot now rewrites requirements from a recipe rattler-build
+  generates. Ten of their twelve open bot pull requests were cut before the
+  migration and still said `hint-grayskull`, which fails the linter, a check
+  automerge requires, on their next push. So the switch writes `hint` from
+  `update` and from every older spelling. google-cloud-redis #59, on a
+  feedstock config does not name, had already failed the linter for that
+  line alone, so a retired spelling of `hint` is switched on every feedstock
+  swage writes to: it is the edit the migration made on the default branch,
+  and it overrides nobody's choice. `update` stays a choice config makes per
+  feedstock, and elsewhere `update-grayskull` and `update-all` become
+  `update` by the same reasoning; four open pull requests on unnamed
+  feedstocks said `update-grayskull`. Every pull request swage acts on now
+  costs one read of `conda-forge.yml`. Removing the line to take the default
+  was considered and not done: the default has gone between `disabled` and
+  `hint` four times since September, and the migration writes `hint`, so a
+  branch saying `hint` merges with the file unchanged. The key and
+  `grayskull.yaml` keep their names. Commits "Write bot.inspection: hint,
+  not hint-grayskull", "Switch hint-grayskull to hint on any feedstock" and
+  "Respell update-grayskull as update where config does not switch it".
 
 ---
 

@@ -29,9 +29,9 @@ from swage.cli import ExitCode, main
 from swage.cli.pipeline import (
     HELD_BACK,
     NOT_PUSHED,
-    SWITCH_NOTE,
-    SWITCH_ONLY,
     NameSources,
+    switch_note,
+    switch_only,
 )
 from swage.cli.update import (
     DRY_RUN_DESCRIPTIONS,
@@ -1660,12 +1660,14 @@ def test_a_v0_feedstock_set_to_never_says_so(
     assert forge.order == []
 
 
-# --- the switch to hint-grayskull (DESIGN.md §5.3, §9.8) ------------------------
+# --- the switch to hint (DESIGN.md §5.3, §9.8) -----------------------------------
 
 #: A feedstock's `conda-forge.yml` as the fleet writes it, the bot rewriting
 #: requirements.
-UPDATING = "bot:\n  inspection: update-grayskull\nconda_build:\n  pkg_format: '2'\n"
-HINTING = UPDATING.replace("update-grayskull", "hint-grayskull")
+UPDATING = "bot:\n  inspection: update\nconda_build:\n  pkg_format: '2'\n"
+HINTING = UPDATING.replace("update", "hint")
+#: A branch cut before conda-forge's cleanup reached it.
+STALE = UPDATING.replace("update", "hint-grayskull")
 
 
 class HistoryGitHub(FakeGitHub):
@@ -1693,7 +1695,7 @@ class HistoryGitHub(FakeGitHub):
 
 
 def hinted_tree(tmp_path: Path, trust: str) -> Any:
-    """`tree_at`, with `demo` switched to hint-grayskull."""
+    """`tree_at`, with `demo` switched to hint."""
     root = tmp_path / f"config-{trust}-hinted"
     if root.exists():
         shutil.rmtree(root)
@@ -1739,15 +1741,16 @@ def test_the_switch_is_a_commit_of_its_own_after_the_recipe(
     written = tmp_path / "clones" / "demo-7" / "conda-forge.yml"
     assert written.read_text(encoding="utf-8") == HINTING
     assert record.outcome == "automerge"
-    assert record.inspection == "hint-grayskull"
-    assert SWITCH_NOTE in record.notes
+    assert record.inspection == "hint"
+    assert record.inspection_was == "update"
+    assert switch_note("update") in record.notes
     body = forge.comments[0]
-    assert "It also set `hint-grayskull` in `conda-forge.yml`." in body
+    assert "It also set `bot.inspection: hint` in `conda-forge.yml`." in body
 
 
 def test_the_switch_alone_is_worth_a_push(tmp_path: Path, names: NameSources) -> None:
     """A recipe that already matches still gets the switch: waiting for one
-    that does not would leave it to the next pull request grayskull edits.
+    that does not would leave it to the next pull request the bot edits.
     """
     forge = FakeForge(hinted(RECIPE))
     record = update(forge, hinted_tree(tmp_path, "propose"), names, tmp_path)
@@ -1756,10 +1759,10 @@ def test_the_switch_alone_is_worth_a_push(tmp_path: Path, names: NameSources) ->
     assert [message.splitlines()[0] for message in messages(forge)] == [SWITCH_SUBJECT]
     assert not (tmp_path / "clones" / "demo-7" / "recipe" / "recipe.yaml").exists()
     assert record.outcome == "needs-review"
-    assert record.reason == SWITCH_ONLY
-    assert SWITCH_NOTE not in record.notes
+    assert record.reason == switch_only()
+    assert switch_note("update") not in record.notes
     body = forge.comments[0]
-    assert "already matches. `conda-forge.yml` now says `hint-grayskull`." in body
+    assert "already matches. `conda-forge.yml` now says `bot.inspection: hint`." in body
     assert "swage is set to leave the label to a person on this feedstock" in body
     assert body.endswith(TRAILER)
 
@@ -1785,7 +1788,7 @@ def test_a_dry_run_reaches_the_same_bucket_and_writes_nothing(
 
     assert forge.order == []
     assert record.outcome == "needs-review"
-    assert record.inspection == "hint-grayskull"
+    assert record.inspection == "hint"
 
 
 def test_a_switch_somebody_undid_is_left_undone(
@@ -1800,7 +1803,7 @@ def test_a_switch_somebody_undid_is_left_undone(
     assert forge.order == ["unlabel", "label", "comment"]
     assert record.outcome == "labeled"
     assert record.inspection == ""
-    assert any("back on update-grayskull" in note for note in record.notes)
+    assert any("back on update since" in note for note in record.notes)
 
 
 def test_a_feedstock_already_hinting_is_left_alone(
@@ -1814,17 +1817,74 @@ def test_a_feedstock_already_hinting_is_left_alone(
     assert not any(argv[-1].endswith("/commits") for argv in reads.argvs)
 
 
-def test_a_feedstock_config_does_not_switch_reads_no_forge_config(
+def test_update_is_left_where_config_does_not_switch_the_feedstock(
     tmp_path: Path, names: NameSources
 ) -> None:
-    """The switch costs nothing where config does not ask for it."""
+    """Whether the bot may edit the requirements is a choice per feedstock."""
     reads = hinted(STALE_RECIPE)
     forge = FakeForge(reads)
     record = update(forge, tree_at(tmp_path, "auto"), names, tmp_path)
 
     assert forge.order == ["clone", "commit", "push", "unlabel", "label", "comment"]
+    assert [message.splitlines()[0] for message in messages(forge)] == [COMMIT_SUBJECT]
     assert record.inspection == ""
-    assert not any("conda-forge.yml" in " ".join(argv) for argv in reads.argvs)
+    assert not any(argv[-1].endswith("/commits") for argv in reads.argvs)
+
+
+def test_a_stale_branch_is_switched_where_config_says_nothing(
+    tmp_path: Path, names: NameSources
+) -> None:
+    """A branch cut before conda-forge's cleanup fails the linter, a check
+    automerge requires, so its line is switched on any feedstock swage writes
+    to, and alone it is worth a push."""
+    forge = FakeForge(hinted(RECIPE, forge_config=STALE))
+    record = update(forge, tree_at(tmp_path, "auto"), names, tmp_path)
+
+    assert forge.order == ["clone", "commit", "push", "unlabel", "label", "comment"]
+    assert [message.splitlines()[0] for message in messages(forge)] == [SWITCH_SUBJECT]
+    assert "linter no longer accepts hint-grayskull" in messages(forge)[0]
+    written = tmp_path / "clones" / "demo-7" / "conda-forge.yml"
+    assert written.read_text(encoding="utf-8") == HINTING
+    assert record.outcome == "automerge"
+    assert record.inspection_was == "hint-grayskull"
+
+
+def test_a_retired_update_is_respelled_where_config_says_nothing(
+    tmp_path: Path, names: NameSources
+) -> None:
+    """`update-grayskull` fails the linter too, and the bot reads it as
+    `update`, so that is what the line becomes: the choice is unchanged."""
+    stale = UPDATING.replace("update", "update-grayskull")
+    forge = FakeForge(hinted(RECIPE, forge_config=stale))
+    record = update(forge, tree_at(tmp_path, "propose"), names, tmp_path)
+
+    assert forge.order == ["clone", "commit", "push", "comment"]
+    (message,) = messages(forge)
+    assert message.startswith("Set bot.inspection to update\n")
+    assert "linter no longer accepts update-grayskull" in message
+    written = tmp_path / "clones" / "demo-7" / "conda-forge.yml"
+    assert written.read_text(encoding="utf-8") == UPDATING
+    assert (record.inspection_was, record.inspection) == ("update-grayskull", "update")
+    assert record.reason == switch_only("update")
+    assert "`conda-forge.yml` now says `bot.inspection: update`." in forge.comments[0]
+
+
+def test_a_feedstock_swage_never_writes_to_reads_no_forge_config(
+    tmp_path: Path, names: NameSources
+) -> None:
+    reads = hinted(RECIPE, forge_config=STALE)
+    forge = FakeForge(reads)
+    record = update(forge, tree_at(tmp_path, "never"), names, tmp_path)
+
+    assert forge.order == []
+    assert record.inspection == ""
+    # The base branch's copy is the merge check's, for its automerge options.
+    at_head = [
+        argv
+        for argv in reads.argvs
+        if "conda-forge.yml" in " ".join(argv) and "ref=main" not in argv
+    ]
+    assert at_head == []
 
 
 def test_a_conversion_carries_the_switch_as_a_third_commit(
@@ -1847,10 +1907,10 @@ def test_a_conversion_carries_the_switch_as_a_third_commit(
     subjects = [message.splitlines()[0] for message in messages(forge)]
     assert subjects == [CONVERSION_SUBJECT, COMMIT_SUBJECT, SWITCH_SUBJECT]
     written = (tmp_path / "clones" / "demo-7" / "conda-forge.yml").read_text()
-    assert "inspection: hint-grayskull" in written
+    assert "inspection: hint\n" in written
     assert "rattler-build" in written
-    assert record.inspection == "hint-grayskull"
-    assert "to rattler-build and `hint-grayskull`," in forge.comments[0]
+    assert record.inspection == "hint"
+    assert "to rattler-build and `bot.inspection: hint`," in forge.comments[0]
     assert "in two commits" not in forge.comments[0]
 
 

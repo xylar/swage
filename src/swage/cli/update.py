@@ -24,7 +24,6 @@ from pydantic import ValidationError
 from swage.config import ConfigTree, FeedstockConfig
 from swage.forge import (
     CONDA_FORGE_YML,
-    HINT,
     RECIPE_V1,
     BotPullRequest,
     Commit,
@@ -150,10 +149,17 @@ TRAILER = (
 NO_CHANGE = frozenset({"ready-to-merge", "labeled", "awaiting-ci", "needs-review"})
 
 
-#: The switch to `hint-grayskull`, said on the pull request that carries it
-#: (DESIGN.md §9.8). The reason is the commit's: a refusal with findings has
-#: five words to spare (§3.2).
-SWITCHED = f"`conda-forge.yml` now says `{HINT}`."
+def _setting(value: str) -> str:
+    """The line the switch writes, as the comments name it."""
+    return f"`bot.inspection: {value}`"
+
+
+def _now_says(value: str) -> str:
+    """The switch, said on the pull request that carries it (DESIGN.md §9.8).
+    The reason is the commit's: a refusal with findings has five words to
+    spare (§3.2).
+    """
+    return f"`conda-forge.yml` now says {_setting(value)}."
 
 
 @dataclass(frozen=True)
@@ -240,7 +246,7 @@ def refusal_comment(
     release: str,
     findings: Sequence[Finding],
     config: FeedstockConfig,
-    switched: bool = False,
+    switched: str = "",
     declared_in: str = "",
     changed: bool = True,
     rerender: bool = False,
@@ -248,7 +254,7 @@ def refusal_comment(
 ) -> str:
     """What swage says on a pull request it pushed to and would not arm: the
     rung and the `said` halves, and the trailer (DESIGN.md §3.1, §11.3).
-    ``switched`` is a push carrying the switch to `hint-grayskull`,
+    ``switched`` is what a push carrying the switch set `bot.inspection` to,
     ``changed`` False one carrying only that, and ``rerender`` one raising
     `build.skip`, which asks for the rerender on a line of its own.
     ``edits`` says what the push changed.
@@ -258,10 +264,11 @@ def refusal_comment(
     rung = rung_sentence(config)
     label = f"{rung}." if rung else "The `automerge` label is not on it."
     if not changed:
-        lead = f"{_matched(release, declared_in)} {SWITCHED} {label}"
+        lead = f"{_matched(release, declared_in)} {_now_says(switched)} {label}"
     else:
         pushed = f"{_claimed(release, edits)} and pushed it."
-        lead = f"{pushed} {SWITCHED} {label}" if switched else f"{pushed} {label}"
+        said = f" {_now_says(switched)}" if switched else ""
+        lead = f"{pushed}{said} {label}"
     if findings:
         lead = (
             f"{lead} Still outstanding, none of them a problem with the change "
@@ -278,7 +285,7 @@ def refusal_comment(
 
 
 def rerender_comment(
-    release: str, declared_in: str, switched: bool = False, edits: Edits = RECONCILED
+    release: str, declared_in: str, switched: str = "", edits: Edits = RECONCILED
 ) -> str:
     """What swage says on a pull request it pushed a raised `build.skip` to
     and would otherwise arm (DESIGN.md §16).
@@ -287,7 +294,9 @@ def rerender_comment(
     (docs/conda-forge.md), so this asks for the rerender instead, on a line
     of its own since the webservice reads it off the comment.
     """
-    also = f" It also set `{HINT}` in `conda-forge.yml`." if switched else ""
+    also = (
+        f" It also set {_setting(switched)} in `conda-forge.yml`." if switched else ""
+    )
     return (
         f"{_claimed(_read(release, declared_in), edits)}."
         f"{also} {SKIP_RAISED}, so the `automerge` label is left off until that "
@@ -340,7 +349,7 @@ def no_change_comment(
 def automerge_comment(
     release: str,
     declared_in: str,
-    switched: bool = False,
+    switched: str = "",
     changed: bool = True,
     edits: Edits = RECONCILED,
 ) -> str:
@@ -352,11 +361,13 @@ def automerge_comment(
     """
     if not changed:
         return (
-            f"{_matched(release, declared_in)} It set `{HINT}` in "
+            f"{_matched(release, declared_in)} It set {_setting(switched)} in "
             f"`conda-forge.yml`, and labeled the pull request for automatic "
             f"merging.\n{TRAILER}"
         )
-    also = f" It also set `{HINT}` in `conda-forge.yml`." if switched else ""
+    also = (
+        f" It also set {_setting(switched)} in `conda-forge.yml`." if switched else ""
+    )
     read = _read(release, declared_in)
     lead = _updated(read, edits)
     if not edits.conventions:
@@ -535,7 +546,7 @@ def migration_comment(
     release: str,
     findings: Sequence[Finding],
     forge_config_added: Sequence[str],
-    switched: bool = False,
+    switched: str = "",
 ) -> str:
     """What swage says on a pull request it converted, and asks of it.
 
@@ -547,10 +558,10 @@ def migration_comment(
     # dropped for it: a sentence of its own puts the comment over §3.2's
     # budget, and the pull request lists the three.
     if forge_config_added:
-        also = f" and `{HINT}`" if switched else ""
+        also = f" and {_setting(switched)}" if switched else ""
         tools = f", switched `conda-forge.yml` to rattler-build{also},"
     else:
-        tools = f", set `{HINT}` in `conda-forge.yml`," if switched else ""
+        tools = f", set {_setting(switched)} in `conda-forge.yml`," if switched else ""
     commits = "" if switched else ", in two commits"
     found = (
         f" whatever the checks found:\n\n{_bullets(findings)}"
@@ -638,7 +649,7 @@ def _writer(github: GitHub, git: Git) -> Act:
             release,
             pushed.sha,
             migration,
-            switched=inspection.text is not None,
+            switched=inspection.to if inspection.text is not None else "",
         )
         return _noticed(github, pull, acted, plan)
 
@@ -652,7 +663,7 @@ def planned_commits(
     inspection: Inspection,
 ) -> list[Commit]:
     """What a push puts on the branch, in order: the conversion, the
-    dependency edit, and the switch to `hint-grayskull`, each a commit of its
+    dependency edit, and the switch to `hint`, each a commit of its
     own so each can be read and reverted alone (v1 §7.1; DESIGN.md §9.8).
     `apply` commits the same list to a checkout (§12.1).
     """
@@ -694,7 +705,12 @@ def planned_commits(
             )
         )
     if inspection.text is not None:
-        commits.append(Commit(switch_message(), {CONDA_FORGE_YML: inspection.text}))
+        commits.append(
+            Commit(
+                switch_message(inspection.was, inspection.to),
+                {CONDA_FORGE_YML: inspection.text},
+            )
+        )
     return commits
 
 
@@ -755,11 +771,12 @@ def _arm(
     release: str,
     sha: str,
     migration: Migration | None = None,
-    switched: bool = False,
+    switched: str = "",
 ) -> Acted:
     """Label or explain, as the very next call after the push (v1 §5.5).
     ``migration`` is the conversion just pushed, which gets a comment of its
-    own, and ``switched`` a push carrying the switch to `hint-grayskull`.
+    own, and ``switched`` what a push carrying the switch set
+    `bot.inspection` to.
     """
     findings = plan.findings
     declared_in = plan.upstream.declared_in

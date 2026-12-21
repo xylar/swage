@@ -490,11 +490,12 @@ def test_a_record_written_before_the_file_was_carried_still_renders() -> None:
     assert "declared in" not in rendered
 
 
-def test_a_switch_to_hint_grayskull_is_planned_like_a_line() -> None:
+def test_a_switch_to_hint_is_planned_like_a_line() -> None:
     """Under the recipe's plan, with the file that asked for it."""
     record = RECORD.model_copy(
         update={
-            "inspection": "hint-grayskull",
+            "inspection": "hint",
+            "inspection_was": "update",
             "config_layers": ("config/grayskull.yaml", "config/defaults.yaml"),
         }
     )
@@ -503,7 +504,42 @@ def test_a_switch_to_hint_grayskull_is_planned_like_a_line() -> None:
     assert rendered[at + 1].split() == [
         "~bump",
         "bot.inspection:",
-        "hint-grayskull",
+        "hint",
         "config/grayskull.yaml",
     ]
     assert "conda-forge.yml" not in render_explain(RECORD)
+
+
+def test_a_retired_update_switched_to_hint_is_put_down_to_config() -> None:
+    """`hint` is not what the bot reads `update-grayskull` as: config asked."""
+    record = RECORD.model_copy(
+        update={
+            "inspection": "hint",
+            "inspection_was": "update-grayskull",
+            "config_layers": ("config/grayskull.yaml", "config/defaults.yaml"),
+        }
+    )
+    rendered = render_explain(record).splitlines()
+    at = rendered.index("PLAN  conda-forge.yml")
+    assert rendered[at + 1].split()[-1] == "config/grayskull.yaml"
+
+
+def test_a_retired_spelling_is_put_down_to_the_linter() -> None:
+    """No config asked for it, so none is named: the feedstock's own file is
+    first among its layers whatever it says.
+    """
+    record = RECORD.model_copy(
+        update={
+            "inspection": "hint",
+            "inspection_was": "hint-grayskull",
+            "config_layers": ("config/feedstocks/demo.yaml", "config/defaults.yaml"),
+        }
+    )
+    rendered = render_explain(record).splitlines()
+    at = rendered.index("PLAN  conda-forge.yml")
+    assert rendered[at + 1].split()[-4:] == [
+        "the",
+        "linter",
+        "refuses",
+        "hint-grayskull",
+    ]
