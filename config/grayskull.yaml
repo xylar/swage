@@ -1,9 +1,9 @@
 # The feedstocks whose conda-forge.yml swage switches from
-# `bot.inspection: update-grayskull` to `hint-grayskull`, on the next bot pull
-# request it pushes to. A feedstock with a file of its own can say
-# `grayskull: hint` there instead, never both.
+# `bot.inspection: update` to `hint`, on the next bot pull request it pushes
+# to. A feedstock with a file of its own can say `grayskull: hint` there
+# instead, never both.
 #
-# Under update-grayskull the bot rewrites the requirements swage reconciles.
+# Under update the bot rewrites the requirements swage reconciles.
 # That is worth keeping wherever somebody might merge on green CI before swage
 # has read the pull request, so a feedstock is named here only where nobody
 # will.

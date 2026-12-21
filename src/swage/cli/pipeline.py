@@ -84,7 +84,6 @@ __all__ = [
     "NO_DISTRIBUTION",
     "NO_SUCH_FEEDSTOCK",
     "PLANNED_AGAINST_CONVERSION",
-    "SWITCH_NOTE",
     "SWITCH_ONLY",
     "UNMAINTAINED",
     "Act",
@@ -101,6 +100,7 @@ __all__ = [
     "plan_pull",
     "pushed_note",
     "select_feedstocks",
+    "switch_note",
 ]
 
 #: Said of a pull request swage has a change ready for and will not push,
@@ -149,16 +149,16 @@ DAMAGED_CONVERSION = (
 )
 
 
-#: Said of a pull request whose push switches the bot to `hint-grayskull`
-#: (DESIGN.md §5.3), in a dry run and a run that wrote alike.
-SWITCH_NOTE = (
-    "conda-forge.yml: update-grayskull -> hint-grayskull, in a commit of its own"
-)
+def switch_note(was: str) -> str:
+    """Said of a pull request whose push sets `bot.inspection` to `hint`
+    (DESIGN.md §5.3), in a dry run and a run that wrote alike.
+    """
+    return f"conda-forge.yml: bot.inspection {was} -> {HINT}, in a commit of its own"
 
 
 #: The line beside a pull request whose recipe already matches and whose push
 #: is the switch alone.
-SWITCH_ONLY = "recipe already matches; conda-forge.yml goes to hint-grayskull"
+SWITCH_ONLY = f"recipe already matches; conda-forge.yml's bot.inspection goes to {HINT}"
 
 
 def pushed_note(sha: str) -> str:
@@ -591,7 +591,7 @@ def consider(
 
     notes = (*converted_notes, *acted.notes)
     if switching and not alone:
-        notes = (SWITCH_NOTE, *notes)
+        notes = (switch_note(inspection.was), *notes)
     if inspection.note:
         notes = (*notes, inspection.note)
     if pull is not None:

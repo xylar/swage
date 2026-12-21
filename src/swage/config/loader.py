@@ -188,7 +188,7 @@ class FeedstockConfig:
     #: recipe never repeats them in `build` (design-v1.md 3.3.6.1).
     pure_python_build_tools: tuple[str, ...] = ()
     #: The file that switches this feedstock's `conda-forge.yml` from
-    #: `update-grayskull` to `hint-grayskull`, or None where nothing does
+    #: `bot.inspection: update` to `hint`, or None where nothing does
     #: (DESIGN.md §5.3).
     hint_grayskull: str | None = None
 
@@ -274,7 +274,7 @@ class ConfigTree:
         )
 
     def _hint_grayskull(self, feedstock: str, entry: Feedstock | None) -> str | None:
-        """The file that switches this feedstock to `hint-grayskull`, if any."""
+        """The file that switches this feedstock's bot to `hint`, if any."""
         if entry is not None and entry.grayskull is not None:
             return f"config/feedstocks/{feedstock}.yaml"
         if feedstock in self.hinted:
@@ -578,7 +578,7 @@ def _check_grayskull(tree: ConfigTree) -> None:
             )
             raise ConfigError(
                 tree.root / where,
-                f"'{name}' is switched to hint-grayskull, but its rung is "
+                f"'{name}' has bot.inspection switched to hint, but its rung is "
                 f"'never' ({source or 'config/defaults.yaml'}), so swage writes "
                 "nothing to it and the switch would never happen",
             )

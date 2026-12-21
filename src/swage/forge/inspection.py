@@ -1,13 +1,17 @@
-"""Switch the bot from `update-grayskull` to `hint-grayskull` (DESIGN.md
-§5.3, §9.8).
+"""Set the bot's `bot.inspection` to `hint` (DESIGN.md §5.3, §9.8).
 
-Under `update-grayskull` the autotick bot rewrites the requirement lines swage
-reconciles, from grayskull's reading of the release; under `hint-grayskull` it
-lists the same differences in its pull request's description. The switch is
-one line of `conda-forge.yml`, edited as text so nothing else in the file
-moves, and checked by parsing the file on both sides of the edit.
+Under `update` the autotick bot rewrites the requirement lines swage
+reconciles, from the recipe rattler-build generates for the release; under
+`hint` it lists the same differences in its pull request's description. The
+switch is one line of `conda-forge.yml`, edited as text so nothing else in the
+file moves, and checked by parsing the file on both sides of the edit.
 
-A person who puts the line back has decided, and swage does not argue: the
+The spellings from before the bot dropped grayskull are switched as well
+(DESIGN.md §16): the bot still reads them as `update` or `hint`, but the
+linter refuses them, and a pull request branched before conda-forge rewrote
+them still carries them.
+
+A person who puts `update` back has decided, and swage does not argue: the
 file's own history says whether swage has made the switch before.
 """
 
@@ -26,38 +30,50 @@ from .github import GitHub
 
 __all__ = [
     "HINT",
+    "RETIRED",
     "SWITCH_SUBJECT",
-    "UPDATE",
+    "UPDATES",
     "Inspection",
     "plan_inspection",
     "switched",
 ]
 
-UPDATE = "update-grayskull"
-HINT = "hint-grayskull"
+HINT = "hint"
+#: The values under which the bot rewrites the requirements: `update`, and
+#: the spellings it reads as `update`.
+UPDATES = ("update", "update-grayskull", "update-all")
+#: The spellings the bot reads as `hint` and the linter refuses.
+RETIRED = ("hint-grayskull", "hint-all")
 
 #: The subject of the commit that makes the switch, fixed so the file's
 #: history can be searched for it.
-SWITCH_SUBJECT = f"Switch the bot from {UPDATE} to {HINT}"
+SWITCH_SUBJECT = f"Set bot.inspection to {HINT}"
+#: The subjects the history search finds: this one, and the one the same
+#: commit had while the bot read grayskull.
+_SUBJECTS = (SWITCH_SUBJECT, "Switch the bot from update-grayskull to hint-grayskull")
 
-#: The one line the switch edits. Anything else saying `update-grayskull` is
-#: left for a person.
+#: The one line the switch edits. Anything else saying one of these values is
+#: left for a person. Longest first, so no value matches as another's prefix.
+_VALUES = "|".join(re.escape(v) for v in sorted((*UPDATES, *RETIRED), key=len)[::-1])
 _LINE = re.compile(
-    rf"^(?P<lead>[ \t]+inspection:[ \t]*)['\"]?{UPDATE}['\"]?(?P<tail>[ \t]*(?:#.*)?)$",
+    rf"^(?P<lead>[ \t]+inspection:[ \t]*)['\"]?(?:{_VALUES})['\"]?"
+    r"(?P<tail>[ \t]*(?:#.*)?)$",
     re.MULTILINE,
 )
 
-#: Said where the file says `update-grayskull` in a shape swage does not edit.
-UNEDITABLE = (
-    f"{CONDA_FORGE_YML} says {UPDATE} in a form swage does not edit -- "
-    f"switch it to {HINT} by hand"
-)
+
+def uneditable(was: str) -> str:
+    """Said where the file says ``was`` in a shape swage does not edit."""
+    return (
+        f"{CONDA_FORGE_YML} says {was} in a form swage does not edit -- "
+        f"set bot.inspection to {HINT} by hand"
+    )
 
 
-def reverted(sha: str) -> str:
+def reverted(sha: str, was: str) -> str:
     """Said where a person has put back what swage switched."""
     return (
-        f"{CONDA_FORGE_YML} is back on {UPDATE} since swage switched it in "
+        f"{CONDA_FORGE_YML} is back on {was} since swage switched it in "
         f"{sha[:7]}, so swage leaves it there"
     )
 
@@ -68,22 +84,25 @@ class Inspection:
 
     #: The file as swage would write it, or None where it writes nothing.
     text: str | None = None
-    #: Why a file saying `update-grayskull` is left as it is.
+    #: What `bot.inspection` said, where swage switches it.
+    was: str = ""
+    #: Why a file swage would switch is left as it is.
     note: str = ""
 
 
 def switched(text: str) -> str | None:
-    """``text`` with `bot.inspection` switched to `hint-grayskull`, or None
-    where it does not say `update-grayskull` there.
+    """``text`` with `bot.inspection` set to `hint`, or None where it says
+    neither `update` nor a retired spelling there.
 
     Raises ValueError where it does, in a shape the one-line edit cannot be
     shown to change and nothing else.
     """
-    if _inspection(text) != UPDATE:
+    was = _inspection(text)
+    if was not in (*UPDATES, *RETIRED):
         return None
     matches = list(_LINE.finditer(text))
     if len(matches) != 1:
-        raise ValueError(UNEDITABLE)
+        raise ValueError(uneditable(was))
     match = matches[0]
     edited = (
         f"{text[: match.start()]}{match['lead']}{HINT}{match['tail']}"
@@ -93,7 +112,7 @@ def switched(text: str) -> str | None:
     after = yaml.safe_load(edited)
     before["bot"]["inspection"] = HINT
     if after != before:
-        raise ValueError(UNEDITABLE)
+        raise ValueError(uneditable(was))
     return edited
 
 
@@ -117,10 +136,14 @@ def plan_inspection(
         return Inspection(note=str(exc))
     if edited is None:
         return Inspection()
-    earlier = _earlier_switch(github, repo, ref)
-    if earlier is not None:
-        return Inspection(note=reverted(earlier))
-    return Inspection(text=edited)
+    was = _inspection(text)
+    # Only `update` is a decision somebody can have made against the switch;
+    # a retired spelling of `hint` already says what the switch would.
+    if was in UPDATES:
+        earlier = _earlier_switch(github, repo, ref)
+        if earlier is not None:
+            return Inspection(note=reverted(earlier, was))
+    return Inspection(text=edited, was=was)
 
 
 def _inspection(text: str) -> Any:
@@ -147,6 +170,6 @@ def _earlier_switch(github: GitHub, repo: str, ref: str) -> str | None:
     for entry in history:
         commit = entry.get("commit") if isinstance(entry, Mapping) else None
         message = commit.get("message") if isinstance(commit, Mapping) else None
-        if isinstance(message, str) and message.startswith(SWITCH_SUBJECT):
+        if isinstance(message, str) and message.startswith(_SUBJECTS):
             return str(entry.get("sha", ""))
     return None

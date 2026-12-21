@@ -78,7 +78,7 @@ WOULD_COMMIT = "would commit to {branch}: {commits}"
 _KINDS = {
     CONVERSION_SUBJECT: "the conversion",
     COMMIT_SUBJECT: "the dependency update",
-    SWITCH_SUBJECT: f"the switch to {HINT}",
+    SWITCH_SUBJECT: f"the switch of bot.inspection to {HINT}",
 }
 
 #: Said where swage committed something the next build needs a rerender for,

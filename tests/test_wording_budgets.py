@@ -198,7 +198,7 @@ def test_the_comment_fits(planned: Planned) -> None:
 
 @pytest.mark.parametrize("planned", PLANNED, ids=lambda p: p.name)
 def test_the_comment_carrying_the_switch_fits(planned: Planned) -> None:
-    """Every comment the switch to hint-grayskull adds a sentence to: beside a
+    """Every comment the switch to `hint` adds a sentence to: beside a
     change, alone, at both rungs, with a list or without, and on a conversion.
     """
     declared_in = planned.plan.upstream.declared_in
@@ -279,8 +279,10 @@ def test_the_commit_message_fits(planned: Planned) -> None:
         assert words(commit_body(message)) <= COMMIT_BODY, body
 
 
-def test_the_switch_message_fits() -> None:
-    message = switch_message()
+@pytest.mark.parametrize("was", ["update-grayskull", "hint-grayskull"])
+def test_the_switch_message_fits(was: str) -> None:
+    """Both reasons, each at its longest spelling."""
+    message = switch_message(was)
     subject, _, _ = message.partition("\n")
     assert len(subject) <= COMMIT_SUBJECT
     assert words(commit_body(message)) <= COMMIT_BODY, commit_body(message)
