@@ -117,26 +117,35 @@ def switched(text: str) -> str | None:
 
 
 def plan_inspection(
-    github: GitHub, repo: str, ref: str, text: str | None = None
+    github: GitHub,
+    repo: str,
+    ref: str,
+    text: str | None = None,
+    *,
+    update: bool = True,
 ) -> Inspection:
     """Whether to switch `conda-forge.yml` at ``ref``, and to what: a pull
     request's head, or a checkout's.
 
     ``text`` is the file where swage is already rewriting it, which is a
-    conversion (v1 §7.1); otherwise it is read at ``ref``.
+    conversion (v1 §7.1); otherwise it is read at ``ref``. ``update`` is
+    whether config switches this feedstock from `update`; a retired spelling
+    is switched either way.
     """
     if text is None:
         try:
             text = github.file(repo, CONDA_FORGE_YML, ref)
         except NotFound:
             return Inspection()
+    was = _inspection(text)
+    if was not in (*RETIRED, *(UPDATES if update else ())):
+        return Inspection()
     try:
         edited = switched(text)
     except ValueError as exc:
         return Inspection(note=str(exc))
     if edited is None:
         return Inspection()
-    was = _inspection(text)
     # Only `update` is a decision somebody can have made against the switch;
     # a retired spelling of `hint` already says what the switch would.
     if was in UPDATES:

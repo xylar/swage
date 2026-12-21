@@ -178,8 +178,9 @@ What a run that writes does depends on [`trust`](config/trust.md#trust): at `pro
 — the default — swage pushes a commit and a comment to the bot's pull request;
 at `auto` it also adds conda-forge's `automerge` label, and conda-forge merges
 on green CI. At `never` it writes nothing at all. On a feedstock config
-switches to [`bot.inspection: hint`](config/trust.md#grayskull), the push
-carries one more commit, changing that line of `conda-forge.yml`.
+switches to [`bot.inspection: hint`](config/trust.md#grayskull), or one whose
+branch still says `hint-grayskull`, the push carries one more commit, changing
+that line of `conda-forge.yml`.
 
 None of those pushes a change a check could not account for. That is not the
 ladder's decision: a feedstock the report holds is one swage has nothing to

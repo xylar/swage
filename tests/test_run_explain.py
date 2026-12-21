@@ -495,6 +495,7 @@ def test_a_switch_to_hint_is_planned_like_a_line() -> None:
     record = RECORD.model_copy(
         update={
             "inspection": "hint",
+            "inspection_was": "update",
             "config_layers": ("config/grayskull.yaml", "config/defaults.yaml"),
         }
     )
@@ -507,3 +508,24 @@ def test_a_switch_to_hint_is_planned_like_a_line() -> None:
         "config/grayskull.yaml",
     ]
     assert "conda-forge.yml" not in render_explain(RECORD)
+
+
+def test_a_retired_spelling_is_put_down_to_the_linter() -> None:
+    """No config asked for it, so none is named: the feedstock's own file is
+    first among its layers whatever it says.
+    """
+    record = RECORD.model_copy(
+        update={
+            "inspection": "hint",
+            "inspection_was": "hint-grayskull",
+            "config_layers": ("config/feedstocks/demo.yaml", "config/defaults.yaml"),
+        }
+    )
+    rendered = render_explain(record).splitlines()
+    at = rendered.index("PLAN  conda-forge.yml")
+    assert rendered[at + 1].split()[-4:] == [
+        "the",
+        "linter",
+        "refuses",
+        "hint-grayskull",
+    ]

@@ -10,6 +10,7 @@ import re
 import textwrap
 from collections.abc import Iterator
 
+from swage.forge import RETIRED
 from swage.plan import CHECKS
 from swage.plan.prose import output_phrase, section_phrase
 
@@ -156,14 +157,18 @@ _GRAYSKULL = "config/grayskull.yaml"
 
 
 def _inspection(record: Record) -> Iterator[str]:
-    """The one line of `conda-forge.yml` the push rewrites, and the file that
-    asked for it.
+    """The one line of `conda-forge.yml` the push rewrites, and what asked for
+    it: the config file that switches the feedstock from `update`, or the
+    linter, which refuses a retired spelling of `hint` wherever it is.
     """
-    source = (
-        _GRAYSKULL
-        if _GRAYSKULL in record.config_layers or not record.config_layers
-        else record.config_layers[0]
-    )
+    if record.inspection_was in RETIRED:
+        source = f"the linter refuses {record.inspection_was}"
+    else:
+        source = (
+            _GRAYSKULL
+            if _GRAYSKULL in record.config_layers or not record.config_layers
+            else record.config_layers[0]
+        )
     yield "PLAN  conda-forge.yml"
     yield f"  {_ACTIONS['bump']:>5}  bot.inspection: {record.inspection}  {source}"
     yield ""

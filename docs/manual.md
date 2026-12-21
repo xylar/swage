@@ -31,7 +31,8 @@ a bot pull request:
    The commit message says what the converter could not carry over.
 2. **The dependency update**, reconciled against what the release declares.
 3. **The switch to `bot.inspection: hint`** in `conda-forge.yml`, on the
-   feedstocks [`config/grayskull.yaml`](config/trust.md#grayskull) lists.
+   feedstocks [`config/grayskull.yaml`](config/trust.md#grayskull) lists,
+   and on any feedstock whose branch still says `hint-grayskull`.
 
 ## What the report means
 

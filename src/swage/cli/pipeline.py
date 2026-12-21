@@ -617,6 +617,7 @@ def consider(
         stopped=acted.stopped,
         pushed=acted.pushed,
         inspection=HINT if switching else "",
+        inspection_was=inspection.was if switching else "",
     )
 
 
@@ -626,19 +627,21 @@ def _inspection(
     ref: str,
     conversion: Migration | None,
 ) -> Inspection:
-    """What becomes of `conda-forge.yml` at ``ref`` (DESIGN.md §5.3):
-    nothing, unless config switches the feedstock. A conversion is already
-    rewriting the file, so the switch is made to what it wrote.
+    """What becomes of `conda-forge.yml` at ``ref`` (DESIGN.md §5.3): a
+    retired spelling of `hint` is switched to `hint` wherever swage writes,
+    and `update` where config says so. A conversion is already rewriting the
+    file, so the switch is made to what it wrote.
 
     A read that fails leaves the file alone and says so; the recipe is
     still worth its own push.
     """
-    if config.hint_grayskull is None:
+    if config.trust == "never":
         return Inspection()
     text = conversion.forge_config_text if conversion is not None else None
     try:
         repo = f"conda-forge/{config.feedstock}-feedstock"
-        return plan_inspection(github, repo, ref, text)
+        update = config.hint_grayskull is not None
+        return plan_inspection(github, repo, ref, text, update=update)
     except ForgeError as exc:
         return Inspection(
             note=f"conda-forge.yml could not be read: {failure_reason(exc)}"

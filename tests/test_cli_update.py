@@ -1666,6 +1666,8 @@ def test_a_v0_feedstock_set_to_never_says_so(
 #: requirements.
 UPDATING = "bot:\n  inspection: update\nconda_build:\n  pkg_format: '2'\n"
 HINTING = UPDATING.replace("update", "hint")
+#: A branch cut before conda-forge's cleanup reached it.
+STALE = UPDATING.replace("update", "hint-grayskull")
 
 
 class HistoryGitHub(FakeGitHub):
@@ -1740,6 +1742,7 @@ def test_the_switch_is_a_commit_of_its_own_after_the_recipe(
     assert written.read_text(encoding="utf-8") == HINTING
     assert record.outcome == "automerge"
     assert record.inspection == "hint"
+    assert record.inspection_was == "update"
     assert switch_note("update") in record.notes
     body = forge.comments[0]
     assert "It also set `bot.inspection: hint` in `conda-forge.yml`." in body
@@ -1814,17 +1817,54 @@ def test_a_feedstock_already_hinting_is_left_alone(
     assert not any(argv[-1].endswith("/commits") for argv in reads.argvs)
 
 
-def test_a_feedstock_config_does_not_switch_reads_no_forge_config(
+def test_update_is_left_where_config_does_not_switch_the_feedstock(
     tmp_path: Path, names: NameSources
 ) -> None:
-    """The switch costs nothing where config does not ask for it."""
+    """Whether the bot may edit the requirements is a choice per feedstock."""
     reads = hinted(STALE_RECIPE)
     forge = FakeForge(reads)
     record = update(forge, tree_at(tmp_path, "auto"), names, tmp_path)
 
     assert forge.order == ["clone", "commit", "push", "unlabel", "label", "comment"]
+    assert [message.splitlines()[0] for message in messages(forge)] == [COMMIT_SUBJECT]
     assert record.inspection == ""
-    assert not any("conda-forge.yml" in " ".join(argv) for argv in reads.argvs)
+    assert not any(argv[-1].endswith("/commits") for argv in reads.argvs)
+
+
+def test_a_stale_branch_is_switched_where_config_says_nothing(
+    tmp_path: Path, names: NameSources
+) -> None:
+    """A branch cut before conda-forge's cleanup fails the linter, a check
+    automerge requires, so its line is switched on any feedstock swage writes
+    to, and alone it is worth a push."""
+    forge = FakeForge(hinted(RECIPE, forge_config=STALE))
+    record = update(forge, tree_at(tmp_path, "auto"), names, tmp_path)
+
+    assert forge.order == ["clone", "commit", "push", "unlabel", "label", "comment"]
+    assert [message.splitlines()[0] for message in messages(forge)] == [SWITCH_SUBJECT]
+    assert "linter no longer accepts hint-grayskull" in messages(forge)[0]
+    written = tmp_path / "clones" / "demo-7" / "conda-forge.yml"
+    assert written.read_text(encoding="utf-8") == HINTING
+    assert record.outcome == "automerge"
+    assert record.inspection_was == "hint-grayskull"
+
+
+def test_a_feedstock_swage_never_writes_to_reads_no_forge_config(
+    tmp_path: Path, names: NameSources
+) -> None:
+    reads = hinted(RECIPE, forge_config=STALE)
+    forge = FakeForge(reads)
+    record = update(forge, tree_at(tmp_path, "never"), names, tmp_path)
+
+    assert forge.order == []
+    assert record.inspection == ""
+    # The base branch's copy is the merge check's, for its automerge options.
+    at_head = [
+        argv
+        for argv in reads.argvs
+        if "conda-forge.yml" in " ".join(argv) and "ref=main" not in argv
+    ]
+    assert at_head == []
 
 
 def test_a_conversion_carries_the_switch_as_a_third_commit(

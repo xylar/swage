@@ -332,6 +332,8 @@ class Record(_Model):
     #: What the push sets `bot.inspection` in `conda-forge.yml` to, or would
     #: in a dry run; empty where it leaves the file alone (DESIGN.md §5.3).
     inspection: str = ""
+    #: What `bot.inspection` said before the push, beside `inspection`.
+    inspection_was: str = ""
 
     #: Why swage stopped before a plan existed. A stopped feedstock still
     #: records its inputs and prints a STOPPED section.
@@ -458,6 +460,7 @@ def record(
     pushed: str = "",
     ci: CiStatus | None = None,
     inspection: str = "",
+    inspection_was: str = "",
 ) -> Record:
     """Assemble one feedstock's record out of what the run learned about it.
 
@@ -492,6 +495,7 @@ def record(
         notes=tuple(notes) + _notes(plan, upstream),
         pushed=pushed,
         inspection=inspection,
+        inspection_was=inspection_was,
         rendered_recipe=rendered_recipe,
         current_recipe=current_recipe,
         declaration_diff=declaration_diff,

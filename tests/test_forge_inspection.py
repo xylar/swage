@@ -149,6 +149,18 @@ def test_a_retired_spelling_is_switched_whatever_the_history_says() -> None:
     assert not any(path.endswith("/commits") for path in reads.paths)
 
 
+def test_update_is_left_where_config_does_not_switch_the_feedstock() -> None:
+    reads = Reads(FLEET)
+    planned = plan_inspection(GitHub(run=reads), REPO, HEAD, update=False)
+    assert planned.text is None and planned.note == ""
+
+
+def test_a_retired_spelling_is_switched_where_config_says_nothing() -> None:
+    reads = Reads(STALE)
+    planned = plan_inspection(GitHub(run=reads), REPO, HEAD, update=False)
+    assert planned.text == STALE.replace("hint-grayskull", "hint")
+
+
 def test_an_uneditable_file_says_so_rather_than_failing() -> None:
     reads = Reads("bot: {inspection: update}\n")
     planned = plan_inspection(GitHub(run=reads), REPO, HEAD)

@@ -391,8 +391,9 @@ the same way; stating either in both places is refused. The loader is generated 
   requirements swage reconciles from a recipe rattler-build generates, and a
   merge on green CI takes that reading over upstream's; under `hint` it lists
   the same differences in its pull request's description. The older
-  spellings are switched the same way: `update-grayskull` and `update-all`,
-  and `hint-grayskull` and `hint-all`, which the linter refuses (§16). Named
+  spellings `update-grayskull` and `update-all` are switched the same way.
+  `hint-grayskull` and `hint-all`, which the linter refuses, are switched on
+  every feedstock swage writes to, named or not (§9.8, §16). Named
   per feedstock, like a rung, and never by a family. One value, because
   going back is a person's decision, and swage does not undo it (§9.8).
   Refused beside `trust: never`, where swage writes nothing. The key is
@@ -1013,10 +1014,11 @@ label off and the one asking for a rerender have no words to spare (§3.2):
 where the push holds a convention, they say only that the recipe was
 updated, and the commit says what (§16).
 
-**The switch to `hint` is part of the change** (§5.3). Where config names
-the feedstock and `conda-forge.yml` at the pull request's head says
-`update` or an older spelling, the push carries one more commit, after the
-recipe's, whose message is the reason. A recipe that already matches is
+**The switch to `hint` is part of the change** (§5.3). Where
+`conda-forge.yml` at the pull request's head says `update` or an older
+spelling of it on a feedstock config names, or a retired spelling of `hint`
+on any feedstock swage writes to, the push carries one more commit, after
+the recipe's, whose message is the reason. A recipe that already matches is
 pushed for the switch alone and decided like any change: labeled on `auto`,
 left on `propose`, withheld with the rest by a withholding finding. The
 comment gains four words naming the switch rather than a second comment —
@@ -2091,12 +2093,18 @@ it and the commit that carried it.
   generates. Ten of their twelve open bot pull requests were cut before the
   migration and still said `hint-grayskull`, which fails the linter, a check
   automerge requires, on their next push. So the switch writes `hint` from
-  `update` and from every older spelling. Removing the line to take the
-  default was considered and not done: the default has gone between
-  `disabled` and `hint` four times since September, and the migration
-  writes `hint`, so a branch saying `hint` merges with the file unchanged.
-  The key and `grayskull.yaml` keep their names. Commit "Write
-  bot.inspection: hint, not hint-grayskull".
+  `update` and from every older spelling. google-cloud-redis #59, on a
+  feedstock config does not name, had already failed the linter for that
+  line alone, so a retired spelling of `hint` is switched on every feedstock
+  swage writes to: it is the edit the migration made on the default branch,
+  and it overrides nobody's choice. `update` stays a choice config makes per
+  feedstock. Every pull request swage acts on now costs one read of
+  `conda-forge.yml`. Removing the line to take the default was considered
+  and not done: the default has gone between `disabled` and `hint` four
+  times since September, and the migration writes `hint`, so a branch saying
+  `hint` merges with the file unchanged. The key and `grayskull.yaml` keep
+  their names. Commits "Write bot.inspection: hint, not hint-grayskull" and
+  "Switch hint-grayskull to hint on any feedstock".
 
 ---
 
