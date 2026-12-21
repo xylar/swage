@@ -21,7 +21,7 @@ from swage.forge import (
     NotFound,
     plan_inspection,
 )
-from swage.forge.inspection import switched, uneditable
+from swage.forge.inspection import switched, target, uneditable
 
 HEAD = "caf01ea7e0d0cf996fa2e28b224a1977652395fc"
 
@@ -37,6 +37,29 @@ def test_the_one_line_is_switched_and_nothing_else_moves(was: str) -> None:
     assert (
         switched(text) == "bot:\n  inspection: hint\nconda_build:\n  pkg_format: '2'\n"
     )
+
+
+@pytest.mark.parametrize(
+    ("was", "update", "to"),
+    [
+        ("update", True, "hint"),
+        ("update-grayskull", True, "hint"),
+        ("update-all", True, "hint"),
+        ("hint-grayskull", True, "hint"),
+        ("hint-all", False, "hint"),
+        ("update-grayskull", False, "update"),
+        ("update-all", False, "update"),
+        ("update", False, None),
+        ("hint", True, None),
+        ("disabled", True, None),
+        (None, True, None),
+        ({"nested": "update"}, True, None),
+    ],
+)
+def test_the_value_written_is_hint_where_config_asks_and_the_stem_otherwise(
+    was: object, update: bool, to: str | None
+) -> None:
+    assert target(was, update) == to
 
 
 def test_a_trailing_comment_and_space_survive() -> None:
@@ -159,6 +182,17 @@ def test_a_retired_spelling_is_switched_where_config_says_nothing() -> None:
     reads = Reads(STALE)
     planned = plan_inspection(GitHub(run=reads), REPO, HEAD, update=False)
     assert planned.text == STALE.replace("hint-grayskull", "hint")
+
+
+def test_a_retired_update_is_respelled_where_config_says_nothing() -> None:
+    """`update` is what the bot reads it as, so nothing anybody chose moves,
+    and there is no history to consult."""
+    text = FLEET.replace("update", "update-grayskull")
+    reads = Reads(text, history=[f"{SWITCH_SUBJECT}\n"])
+    planned = plan_inspection(GitHub(run=reads), REPO, HEAD, update=False)
+    assert planned.text == FLEET
+    assert (planned.was, planned.to) == ("update-grayskull", "update")
+    assert not any(path.endswith("/commits") for path in reads.paths)
 
 
 def test_an_uneditable_file_says_so_rather_than_failing() -> None:

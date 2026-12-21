@@ -19,7 +19,7 @@ from swage.cache import cache_root
 from .discover import BotPullRequest
 from .errors import ForgeError
 from .github import Runner, run_gh
-from .inspection import HINT, SWITCH_SUBJECT, UPDATES
+from .inspection import HINT, RETIRED
 
 __all__ = [
     "COMMIT_SUBJECT",
@@ -174,14 +174,19 @@ def conversion_message(
     return f"{CONVERSION_SUBJECT}\n\n{joined}\n\n{CO_AUTHOR}\n"
 
 
-def switch_message(was: str) -> str:
-    """The commit that sets `bot.inspection` to `hint`, whole (DESIGN.md
+def switch_message(was: str, to: str = HINT) -> str:
+    """The commit that sets `bot.inspection` to ``to``, whole (DESIGN.md
     §3.1, §5.3), where it said ``was``.
 
     Its own commit, so the reason travels with the line it is about. Written
     for a maintainer who has never heard of swage.
     """
-    if was in UPDATES:
+    if to == RETIRED.get(was):
+        reason = (
+            f"conda-forge's linter no longer accepts {was}. The bot already "
+            f"reads it as {to}, so only the spelling changes."
+        )
+    else:
         reason = (
             "swage keeps this recipe's requirements in step with what upstream "
             f"declares. With inspection set to {was}, the bot rewrites the same "
@@ -189,19 +194,13 @@ def switch_message(was: str) -> str:
             f"which can undo that. Set to {HINT}, it lists the differences in "
             "the description of its pull request instead of committing them."
         )
-    else:
-        reason = (
-            f"conda-forge's linter no longer accepts {was}, which the bot now "
-            f"reads as {HINT}: it lists the differences it finds in the "
-            "description of its pull request without committing them."
-        )
     body = textwrap.fill(
         reason,
         WIDTH,
         break_long_words=False,
         break_on_hyphens=False,
     )
-    return f"{SWITCH_SUBJECT}\n\n{body}\n\n{CO_AUTHOR}\n"
+    return f"Set bot.inspection to {to}\n\n{body}\n\n{CO_AUTHOR}\n"
 
 
 def _listed(items: Sequence[str]) -> str:

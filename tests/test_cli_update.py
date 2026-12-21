@@ -29,9 +29,9 @@ from swage.cli import ExitCode, main
 from swage.cli.pipeline import (
     HELD_BACK,
     NOT_PUSHED,
-    SWITCH_ONLY,
     NameSources,
     switch_note,
+    switch_only,
 )
 from swage.cli.update import (
     DRY_RUN_DESCRIPTIONS,
@@ -1759,7 +1759,7 @@ def test_the_switch_alone_is_worth_a_push(tmp_path: Path, names: NameSources) ->
     assert [message.splitlines()[0] for message in messages(forge)] == [SWITCH_SUBJECT]
     assert not (tmp_path / "clones" / "demo-7" / "recipe" / "recipe.yaml").exists()
     assert record.outcome == "needs-review"
-    assert record.reason == SWITCH_ONLY
+    assert record.reason == switch_only()
     assert switch_note("update") not in record.notes
     body = forge.comments[0]
     assert "already matches. `conda-forge.yml` now says `bot.inspection: hint`." in body
@@ -1847,6 +1847,26 @@ def test_a_stale_branch_is_switched_where_config_says_nothing(
     assert written.read_text(encoding="utf-8") == HINTING
     assert record.outcome == "automerge"
     assert record.inspection_was == "hint-grayskull"
+
+
+def test_a_retired_update_is_respelled_where_config_says_nothing(
+    tmp_path: Path, names: NameSources
+) -> None:
+    """`update-grayskull` fails the linter too, and the bot reads it as
+    `update`, so that is what the line becomes: the choice is unchanged."""
+    stale = UPDATING.replace("update", "update-grayskull")
+    forge = FakeForge(hinted(RECIPE, forge_config=stale))
+    record = update(forge, tree_at(tmp_path, "propose"), names, tmp_path)
+
+    assert forge.order == ["clone", "commit", "push", "comment"]
+    (message,) = messages(forge)
+    assert message.startswith("Set bot.inspection to update\n")
+    assert "linter no longer accepts update-grayskull" in message
+    written = tmp_path / "clones" / "demo-7" / "conda-forge.yml"
+    assert written.read_text(encoding="utf-8") == UPDATING
+    assert (record.inspection_was, record.inspection) == ("update-grayskull", "update")
+    assert record.reason == switch_only("update")
+    assert "`conda-forge.yml` now says `bot.inspection: update`." in forge.comments[0]
 
 
 def test_a_feedstock_swage_never_writes_to_reads_no_forge_config(

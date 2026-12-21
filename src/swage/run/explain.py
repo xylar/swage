@@ -159,9 +159,9 @@ _GRAYSKULL = "config/grayskull.yaml"
 def _inspection(record: Record) -> Iterator[str]:
     """The one line of `conda-forge.yml` the push rewrites, and what asked for
     it: the config file that switches the feedstock from `update`, or the
-    linter, which refuses a retired spelling of `hint` wherever it is.
+    linter, which refuses a retired spelling wherever it is.
     """
-    if record.inspection_was in RETIRED:
+    if RETIRED.get(record.inspection_was) == record.inspection:
         source = f"the linter refuses {record.inspection_was}"
     else:
         source = (

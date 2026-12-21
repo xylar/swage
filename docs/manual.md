@@ -32,7 +32,8 @@ a bot pull request:
 2. **The dependency update**, reconciled against what the release declares.
 3. **The switch to `bot.inspection: hint`** in `conda-forge.yml`, on the
    feedstocks [`config/grayskull.yaml`](config/trust.md#grayskull) lists,
-   and on any feedstock whose branch still says `hint-grayskull`.
+   and on any feedstock whose branch still says `hint-grayskull`. Elsewhere,
+   `update-grayskull` becomes `update`.
 
 ## What the report means
 

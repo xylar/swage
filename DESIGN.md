@@ -389,15 +389,17 @@ the same way; stating either in both places is refused. The loader is generated 
   `bot.inspection: update` to `hint`, in a commit of its own on the next bot
   pull request swage pushes to (§9.8). Under `update` the bot rewrites the
   requirements swage reconciles from a recipe rattler-build generates, and a
-  merge on green CI takes that reading over upstream's; under `hint` it lists
-  the same differences in its pull request's description. The older
-  spellings `update-grayskull` and `update-all` are switched the same way.
-  `hint-grayskull` and `hint-all`, which the linter refuses, are switched on
-  every feedstock swage writes to, named or not (§9.8, §16). Named
-  per feedstock, like a rung, and never by a family. One value, because
-  going back is a person's decision, and swage does not undo it (§9.8).
-  Refused beside `trust: never`, where swage writes nothing. The key is
-  named for the setting it first replaced.
+  merge on green CI takes that reading over upstream's; under `hint` it
+  lists the same differences in its pull request's description. Every older
+  spelling is switched too: `update-grayskull` and `update-all`, and
+  `hint-grayskull` and `hint-all`, which the linter refuses. Named per
+  feedstock, like a rung, and never by a family. One value, because going
+  back is a person's decision, and swage does not undo it (§9.8). Refused
+  beside `trust: never`, where swage writes nothing. The key is named for
+  the setting it first replaced. On a feedstock config does not name, swage
+  still respells what the linter refuses as the value the bot reads it as:
+  `hint-grayskull` and `hint-all` as `hint`, `update-grayskull` and
+  `update-all` as `update` (§9.8, §16).
 - **`entry_points: reconcile | manual`** — whether an output's list is kept
   in step with upstream or is conda-forge's own (v1 §3.3.15). Not a proving
   period: there is nothing to promote.
@@ -1016,9 +1018,9 @@ updated, and the commit says what (§16).
 
 **The switch to `hint` is part of the change** (§5.3). Where
 `conda-forge.yml` at the pull request's head says `update` or an older
-spelling of it on a feedstock config names, or a retired spelling of `hint`
-on any feedstock swage writes to, the push carries one more commit, after
-the recipe's, whose message is the reason. A recipe that already matches is
+spelling of it on a feedstock config names, or a spelling the linter
+refuses on any feedstock swage writes to, the push carries one more commit,
+after the recipe's, whose message is the reason. A recipe that already matches is
 pushed for the switch alone and decided like any change: labeled on `auto`,
 left on `propose`, withheld with the rest by a withholding finding. The
 comment gains four words naming the switch rather than a second comment —
@@ -1027,10 +1029,9 @@ longest comment had five words to spare (§3.2). The edit is one line, checked b
 the file on both sides of it; a shape it cannot reach is a note for a person.
 Where the file's history holds swage's switch and the file says `update`
 again, somebody put it back, and swage leaves it with a note: that is a
-decision, and not one swage argues with. A retired spelling of `hint` is
-switched whatever the history says, since the bot already reads it as
-`hint`. An audit plans no switch, because nothing is pushed on a default
-branch.
+decision, and not one swage argues with. A respelling is made whatever the
+history says, since it changes nothing the bot reads. An audit plans no
+switch, because nothing is pushed on a default branch.
 
 What decides that a comment is owed is `plan.unchanged`, not the outcome. A
 recipe that renders byte for byte is a reading worth recording whatever
@@ -2098,13 +2099,16 @@ it and the commit that carried it.
   line alone, so a retired spelling of `hint` is switched on every feedstock
   swage writes to: it is the edit the migration made on the default branch,
   and it overrides nobody's choice. `update` stays a choice config makes per
-  feedstock. Every pull request swage acts on now costs one read of
-  `conda-forge.yml`. Removing the line to take the default was considered
-  and not done: the default has gone between `disabled` and `hint` four
-  times since September, and the migration writes `hint`, so a branch saying
-  `hint` merges with the file unchanged. The key and `grayskull.yaml` keep
-  their names. Commits "Write bot.inspection: hint, not hint-grayskull" and
-  "Switch hint-grayskull to hint on any feedstock".
+  feedstock, and elsewhere `update-grayskull` and `update-all` become
+  `update` by the same reasoning; four open pull requests on unnamed
+  feedstocks said `update-grayskull`. Every pull request swage acts on now
+  costs one read of `conda-forge.yml`. Removing the line to take the default
+  was considered and not done: the default has gone between `disabled` and
+  `hint` four times since September, and the migration writes `hint`, so a
+  branch saying `hint` merges with the file unchanged. The key and
+  `grayskull.yaml` keep their names. Commits "Write bot.inspection: hint,
+  not hint-grayskull", "Switch hint-grayskull to hint on any feedstock" and
+  "Respell update-grayskull as update where config does not switch it".
 
 ---
 

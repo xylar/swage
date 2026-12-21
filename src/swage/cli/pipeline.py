@@ -84,7 +84,6 @@ __all__ = [
     "NO_DISTRIBUTION",
     "NO_SUCH_FEEDSTOCK",
     "PLANNED_AGAINST_CONVERSION",
-    "SWITCH_ONLY",
     "UNMAINTAINED",
     "Act",
     "Acted",
@@ -101,6 +100,7 @@ __all__ = [
     "pushed_note",
     "select_feedstocks",
     "switch_note",
+    "switch_only",
 ]
 
 #: Said of a pull request swage has a change ready for and will not push,
@@ -149,16 +149,18 @@ DAMAGED_CONVERSION = (
 )
 
 
-def switch_note(was: str) -> str:
+def switch_note(was: str, to: str = HINT) -> str:
     """Said of a pull request whose push sets `bot.inspection` to `hint`
     (DESIGN.md §5.3), in a dry run and a run that wrote alike.
     """
-    return f"conda-forge.yml: bot.inspection {was} -> {HINT}, in a commit of its own"
+    return f"conda-forge.yml: bot.inspection {was} -> {to}, in a commit of its own"
 
 
-#: The line beside a pull request whose recipe already matches and whose push
-#: is the switch alone.
-SWITCH_ONLY = f"recipe already matches; conda-forge.yml's bot.inspection goes to {HINT}"
+def switch_only(to: str = HINT) -> str:
+    """The line beside a pull request whose recipe already matches and whose
+    push is the switch alone.
+    """
+    return f"recipe already matches; conda-forge.yml's bot.inspection goes to {to}"
 
 
 def pushed_note(sha: str) -> str:
@@ -591,7 +593,7 @@ def consider(
 
     notes = (*converted_notes, *acted.notes)
     if switching and not alone:
-        notes = (switch_note(inspection.was), *notes)
+        notes = (switch_note(inspection.was, inspection.to), *notes)
     if inspection.note:
         notes = (*notes, inspection.note)
     if pull is not None:
@@ -612,11 +614,11 @@ def consider(
         decision=decision,
         previous=previous,
         upstream_source=upstream_location(plan.recipe, config),
-        reason=acted.reason or (SWITCH_ONLY if alone else ""),
+        reason=acted.reason or (switch_only(inspection.to) if alone else ""),
         notes=notes,
         stopped=acted.stopped,
         pushed=acted.pushed,
-        inspection=HINT if switching else "",
+        inspection=inspection.to if switching else "",
         inspection_was=inspection.was if switching else "",
     )
 

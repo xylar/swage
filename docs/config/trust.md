@@ -134,10 +134,11 @@ The comment swage leaves says so in one sentence. With `hint`, the bot lists
 the same differences in its pull request's description instead.
 
 A branch the bot cut before conda-forge rewrote the older spellings can still
-say `update-grayskull` or `update-all`, which swage switches the same way, or
-`hint-grayskull` or `hint-all`. The linter refuses those last two, and
-automerge requires the linter, so swage switches them to `hint` too, on every
-feedstock it writes to, whether this list names it or not.
+say `update-grayskull`, `update-all`, `hint-grayskull` or `hint-all`. The
+linter refuses all four, and automerge requires the linter. On a feedstock
+this list names, swage switches them all to `hint`. On any other feedstock it
+writes to, it changes only the spelling, to the `update` or `hint` the bot
+already reads them as.
 
 If somebody puts `update` back, swage finds its own commit in the file's
 history and leaves the line alone, saying so in the report. Take the
