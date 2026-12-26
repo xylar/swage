@@ -70,16 +70,21 @@ overruled_constraints:
       against older Beam releases (apache/beam#35004); 0.5.35 declares the
       same requires-python and dependencies as 0.5.31
 
-# Upstream's `yaml` extra requires quickjs-ng, the python binding for the
-# quickjs-ng javascript engine, which conda-forge does not package. The conda
-# package called `quickjs` is bellard/quickjs, the C library -- it installs
-# `qjs`, `qjsc` and headers, and provides no python module, so it is not a
-# substitute.
-not_packaged:
-  quickjs-ng:
-    reason: >-
-      only Beam YAML's javascript UDFs use it, and Beam imports it under
-      try/except and raises "Javascript mapping functions are not supported
-      because the quickjs-ng library is not installed" if a pipeline reaches
-      one; everything else in the yaml extra works without it
-      (apache/beam#38473 replaced js2py with it in 2.75.0)
+# Upstream's `yaml` extra requires quickjs-ng, which conda-forge builds only for
+# x86. Once it is built for osx-arm64 and linux-aarch64 too, drop this entry.
+# The conda package called `quickjs` is the C library, not a substitute.
+#
+# Naming an output here replaces what `extras_as_outputs` says about it, so the
+# extra is repeated.
+outputs:
+  apache-beam-with-yaml:
+    run:
+      extras: [yaml]
+      exclude:
+        quickjs-ng:
+          reason: >-
+            conda-forge has no osx-arm64 or linux-aarch64 build of it, and this
+            output is one noarch package, so requiring it would make the output
+            uninstallable there. Only Beam YAML's javascript UDFs use it, and
+            Beam raises an error saying it is not installed if a pipeline
+            reaches one (apache/beam#38473).
