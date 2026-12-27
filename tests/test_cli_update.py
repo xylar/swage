@@ -73,6 +73,8 @@ from swage.run import (
 from .conftest import CONFIG_ROOT
 from .test_cli_scan import (
     PREVIOUS_SDIST,
+    PREVIOUS_SHA256,
+    PREVIOUS_URL,
     PYPROJECT,
     RECIPE,
     RUN_MATCHING,
@@ -1183,6 +1185,34 @@ class VanishingVariants(FakeGitHub):
         if path.endswith("/contents/.ci_support"):
             return json.dumps([{"name": "linux_64_.yaml", "type": "file"}])
         return super()._contents(path, argv)
+
+
+def test_a_dependency_upstream_dropped_goes_with_the_conversion(
+    tmp_path: Path, names: NameSources
+) -> None:
+    """The base is v0 on every pull request `--migrate` converts, so without
+    reading it no conversion would ever carry a removal."""
+    meta_yaml = META_YAML.replace(
+        "    - pandas >=2.1.0\n", "    - pandas >=2.1.0\n    - leftover >=1.0\n"
+    )
+    base = (
+        meta_yaml.replace('"2.0.0"', '"1.0.0"')
+        .replace(URL, PREVIOUS_URL)
+        .replace(SHA256, PREVIOUS_SHA256)
+    )
+    forge = FakeForge(
+        FakeGitHub(
+            pulls=[pull()],
+            files={"recipe/meta.yaml": meta_yaml, "conda-forge.yml": FORGE_YML},
+            base_files={"recipe/meta.yaml": base},
+        )
+    )
+
+    record = migrating(forge, tree_at(tmp_path, "propose"), names, tmp_path)
+
+    assert [finding.said for finding in record.findings] == [
+        "would remove `leftover >=1.0` (gone in 2.0.0)"
+    ]
 
 
 def test_a_read_the_conversion_s_render_needs_fails_one_feedstock_not_the_run(

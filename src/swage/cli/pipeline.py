@@ -52,8 +52,14 @@ from swage.forge import (
     v0_versions,
     verify_ci,
 )
+from swage.forge.feedstock import RECIPE_V0
 from swage.mapping import PackageIndex
-from swage.migrate import Migration, MigrationError, plan_migration
+from swage.migrate import (
+    Migration,
+    MigrationError,
+    convert_recipe,
+    plan_migration,
+)
 from swage.plan import (
     Correction,
     Decision,
@@ -812,10 +818,21 @@ def _previous_upstream(
     """The metadata for the version the recipe reflected before this bump, read
         from the recipe on the branch the pull request targets (v1 §3.3.7).
 
+    That branch still has `meta.yaml` where a conversion rides along on the
+    pull request, so it is converted to be read, and written nowhere.
+
     Failure is an answer: the removal is unclassified and kept.
     """
     try:
-        base = read_recipe(github.file(pull.repo, RECIPE_V1, pull.base_ref))
+        base = read_recipe(_base_recipe(github, pull))
         return fetch_upstream(base, config, github, fetch, pull.base_ref)
-    except (ForgeError, RecipeError, UpstreamError):
+    except (ForgeError, MigrationError, RecipeError, UpstreamError):
         return None
+
+
+def _base_recipe(github: GitHub, pull: BotPullRequest) -> str:
+    try:
+        return github.file(pull.repo, RECIPE_V1, pull.base_ref)
+    except NotFound:
+        meta_yaml = github.file(pull.repo, RECIPE_V0, pull.base_ref)
+        return convert_recipe(meta_yaml, pull.feedstock).text

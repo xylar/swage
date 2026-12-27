@@ -110,7 +110,7 @@ def test_an_unattributable_line_is_not_reported_as_recipe_kept(
     action, origin, source = _lines(_record(write_tree))["leftover"]
     assert action == "keep"
     assert origin == "unexplained"
-    assert source == "in no upstream version"
+    assert source == "not in this upstream release"
 
 
 def test_a_recipe_owned_line_still_says_recipe_kept(write_tree: WriteTree) -> None:

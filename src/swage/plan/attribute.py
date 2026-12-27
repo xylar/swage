@@ -58,8 +58,15 @@ class Unexplained:
     """A line swage cannot account for. G1 fails and the advice fits the case."""
 
     #: ``unlisted-extra`` and ``nowhere`` are the two G1 failures (v1 §3.3.10);
+    #: ``not-in-release`` is ``nowhere`` where only this release was read;
     #: ``unrecognized-template`` is v1 §3.3.6's; ``renamed`` is v1 §3.2.2's.
-    kind: Literal["unlisted-extra", "nowhere", "unrecognized-template", "renamed"]
+    kind: Literal[
+        "unlisted-extra",
+        "nowhere",
+        "not-in-release",
+        "unrecognized-template",
+        "renamed",
+    ]
     #: The requirement as the recipe has it, quoted back in the report.
     text: str
     #: What is wrong, in terms of the recipe and of upstream: the half swage
@@ -106,6 +113,10 @@ class AttributionIndex:
     #: section being attributed. Advice only: it changes the sentence, never the
     #: verdict (v1 §3.3.6).
     declared_elsewhere: Mapping[str, str] = field(default_factory=dict)
+    #: Whether the previous version's metadata was read as well. Advice only: it
+    #: decides whether a line can be said to be in no upstream version, or only
+    #: not in this one (DESIGN.md §16).
+    previous_read: bool = True
     #: The recipe section these lines were attributed against, which decides
     #: which half of upstream's metadata is the core one.
     section: str = "run"
@@ -156,6 +167,7 @@ def build_index(
     output: str = "",
     embedded_extras: Layered[tuple[str, ...]] | None = None,
     from_extras: Mapping[str, frozenset[str]] | None = None,
+    previous_read: bool = True,
 ) -> AttributionIndex:
     """Arrange upstream's dependencies by the conda name they resolve to.
 
@@ -163,7 +175,7 @@ def build_index(
     decides which upstream list is the core one: `host` is built from
     `[build-system] requires` (v1 §3.3.6), and where that is None the core
     index is empty (v1 §3.6.2). ``output`` is the package whose section this
-    is.
+    is. ``previous_read`` is False where no earlier version was read.
     """
     listed_set = set(listed_extras)
     # An extra split across outputs is listed for the packages this one takes
@@ -233,6 +245,7 @@ def build_index(
         order=order,
         renamed=renamed,
         declared_elsewhere=elsewhere,
+        previous_read=previous_read,
         section=section,
         output=output,
     )
@@ -461,11 +474,16 @@ def attribute(
             ),
         )
 
-    # 6. nowhere at all.
+    # 6. nowhere at all, as far as swage read.
+    absent = (
+        "in no upstream version"
+        if index.previous_read
+        else "not in this upstream release (no earlier release was read)"
+    )
     return Unexplained(
-        kind="nowhere",
+        kind="nowhere" if index.previous_read else "not-in-release",
         text=line.text,
-        reason=(f"{fenced(line.text)} is in {index.where} and in no upstream version"),
+        reason=f"{fenced(line.text)} is in {index.where} and {absent}",
         remedy=(
             "drop it, declare it in add_requirements if conda-forge needs it "
             "for good, or in temporary_requirements if it is working around "

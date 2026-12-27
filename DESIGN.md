@@ -512,8 +512,10 @@ computed from it, the rule `_reconcile_sources` applies to the version.
 
 Removal classification (§9.5) needs the declaration for the version the
 recipe reflects as well as the one being bumped to. It is read from the
-recipe at the pull request's base commit, through the same reader. Where it
-cannot be read — a yanked release, a deleted tag — every removal is
+recipe at the pull request's base commit, through the same reader. A base
+still on `meta.yaml` is converted in memory first, since a conversion rides
+along on the bump (§16). Where it cannot be read — a yanked release, a
+deleted tag, a recipe the converter refuses — every removal is
 `unclassified` (v1 §3.3.7).
 
 ---
@@ -804,6 +806,8 @@ through `from_extras`, or through an `embedded_extras` expansion); an
 unlisted extra — a finding naming the extra, whose remedy is to list it and
 not `add_requirements`; `add_requirements` or `temporary_requirements`;
 nowhere — a finding whose remedy is `add_requirements` or dropping the line.
+"In no upstream version" is said only where the previous version was read;
+otherwise the finding says the line is not in this release (§16).
 
 Removal: `upstream-dropped` and `out-of-range` are acted on under
 `removals: auto` and held under `review`. `retired` and `excluded` are acted
@@ -2109,6 +2113,22 @@ it and the commit that carried it.
   `grayskull.yaml` keep their names. Commits "Write bot.inspection: hint,
   not hint-grayskull", "Switch hint-grayskull to hint on any feedstock" and
   "Respell update-grayskull as update where config does not switch it".
+- **The previous version is read from a `meta.yaml` base too** (§6.4).
+  flask-babel 5.0.0 dropped `pytz` and moved from poetry-core to hatchling
+  on a pull request that also converted the recipe (#23). The base branch
+  had no `recipe.yaml`, so there was no previous version to compare with,
+  and both lines were kept as unaccounted for. The same held for every
+  conversion, which only ever arrives with a version bump. The base is
+  converted without the render check a pushed conversion gets, because
+  nothing is written from it. Commit "Read the previous version from a base
+  still on meta.yaml".
+- **"In no upstream version" is said only where two were read** (§9.5). The
+  same sentence covered a line neither release declares and a line whose
+  earlier release was never read, as in every `audit` and `apply`. On
+  flask-babel it was false: 4.0.0 declared `pytz`. A reader who believes it
+  goes looking for who added the line instead of what upstream dropped.
+  Where no earlier release was read the finding says that, and the verdict
+  is the same. Commit "Say when no earlier release was read".
 
 ---
 

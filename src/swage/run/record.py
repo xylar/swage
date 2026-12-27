@@ -766,6 +766,8 @@ def _why(item: Unexplained) -> str:
     if item.kind == "renamed":
         # Upstream declares this very name (v1 §3.2.2).
         return "renamed on conda-forge"
+    if item.kind == "not-in-release":
+        return "not in this upstream release"
     return "in no upstream version"
 
 

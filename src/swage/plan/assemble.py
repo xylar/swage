@@ -208,6 +208,7 @@ def plan_section(
         output=output.name,
         embedded_extras=config.embedded_extras,
         from_extras=output.from_extras,
+        previous_read=previous is not None,
     )
     added = config.add_requirements.get(block.section, package) + _implicit_backend(
         block.section, upstream, config, output.core
