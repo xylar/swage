@@ -512,9 +512,11 @@ computed from it, the rule `_reconcile_sources` applies to the version.
 
 Removal classification (§9.5) needs the declaration for the version the
 recipe reflects as well as the one being bumped to. It is read from the
-recipe at the pull request's base commit, through the same reader. A base
-still on `meta.yaml` is converted in memory first, since a conversion rides
-along on the bump (§16). Where it cannot be read — a yanked release, a
+recipe at the pull request's base commit, through the same reader. For a
+checkout (§12.1) it is read from the recipe on the feedstock's default
+branch on GitHub, and only where that recipe is at an earlier version (§16).
+A base still on `meta.yaml` is converted in memory first, since a conversion
+rides along on the bump (§16). Where it cannot be read — a yanked release, a
 deleted tag, a recipe the converter refuses — every removal is
 `unclassified` (v1 §3.3.7).
 
@@ -1256,9 +1258,11 @@ local checkout, for a feedstock with no bot pull request to carry them
 
 - The subject is the checkout's `HEAD`. The feedstock's own files and
   history are read from the working tree, and every other read goes to
-  GitHub as anywhere else. A tree with uncommitted changes is refused, and
-  so is one whose remotes name no feedstock or more than one.
-- It plans as `audit` does, converting a v0 recipe first. It commits
+  GitHub as anywhere else, the previous version's recipe (§6.4) included.
+  A tree with uncommitted changes is refused, and so is one whose remotes
+  name no feedstock or more than one.
+- It converts a v0 recipe before planning, as `audit` does, and compares
+  with the previous version, as `update` does. It commits
   `update`'s commits, in `update`'s order, to the branch checked out. It
   pushes, labels, comments and rerenders nothing.
 - What `update` would not write, `apply` does not commit: nothing on
@@ -2124,11 +2128,20 @@ it and the commit that carried it.
   still on meta.yaml".
 - **"In no upstream version" is said only where two were read** (§9.5). The
   same sentence covered a line neither release declares and a line whose
-  earlier release was never read, as in every `audit` and `apply`. On
+  earlier release was never read, as in every `audit`. On
   flask-babel it was false: 4.0.0 declared `pytz`. A reader who believes it
   goes looking for who added the line instead of what upstream dropped.
   Where no earlier release was read the finding says that, and the verdict
   is the same. Commit "Say when no earlier release was read".
+- **`apply` reads a previous version from the default branch** (§6.4,
+  §12.1). It was written for a release the feedstock already builds, where
+  nothing was dropped. On a version bumped by hand it kept every dependency
+  the new release dropped. The recipe comes from GitHub because a local
+  copy of the default branch may be out of date. A default branch at a
+  later version is not compared with: the checkout is then a maintenance
+  branch, and a dependency only the later release declares would read as
+  dropped by the earlier one. Commit "Compare a checkout with the version
+  on the default branch".
 
 ---
 

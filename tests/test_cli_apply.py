@@ -3,9 +3,10 @@
 Against a real git repository in a temporary directory rather than a fake
 runner, because the working tree is both what `apply` reads and what it
 writes: what is worth pinning is that the commits land on the branch the
-checkout has out, that a dry run leaves it as it was, and that none of the
-feedstock's files is read from GitHub. Who wrote a commit is asked of GitHub,
-by hash, which is the same answer whichever copy holds it.
+checkout has out, that a dry run leaves it as it was, and that GitHub is asked
+for one file of the feedstock's: the recipe on its default branch, which says
+what version the checkout bumps from. Who wrote a commit is asked of GitHub
+too, by hash, which is the same answer whichever copy holds it.
 """
 
 from __future__ import annotations
@@ -29,11 +30,25 @@ from swage.forge import (
     ForgeError,
     Git,
     NotFound,
+    Runner,
     run_gh,
 )
 from swage.mapping import StaticPackageIndex
 
-from .test_cli_scan import RECIPE, STALE_RECIPE, fetcher
+from .test_cli_scan import (
+    BASE_RECIPE,
+    PREVIOUS_SDIST,
+    PREVIOUS_SHA256,
+    PREVIOUS_URL,
+    RECIPE,
+    RUN_MATCHING,
+    SHA256,
+    STALE_RECIPE,
+    URL,
+    _file,
+    fetcher,
+    recipe_text,
+)
 from .test_cli_update import FORGE_YML, META_YAML, tree_at
 
 ORIGIN = "https://github.com/conda-forge/demo-feedstock.git"
@@ -42,7 +57,7 @@ ORIGIN = "https://github.com/conda-forge/demo-feedstock.git"
 @pytest.fixture
 def names() -> NameSources:
     return NameSources(
-        StaticPackageIndex.of("requests", "pandas", "flit-core"),
+        StaticPackageIndex.of("requests", "pandas", "flit-core", "leftover"),
         MappingLayer("grayskull pypi mapping", {}),
     )
 
@@ -75,21 +90,55 @@ def checkout_of(
 
 
 def git_only(argv: Sequence[str]) -> str:
-    """A runner that runs git and refuses everything else: no read of the
-    feedstock may reach GitHub, and this one has nothing upstream there.
-    """
+    """A runner that runs git and refuses everything else."""
     assert argv[0] == "git", f"asked GitHub: {' '.join(argv)}"
     return run_gh(argv)
 
 
-def apply(root: Path, tree: Any, names: NameSources, write: bool = True) -> Any:
+def publishing(files: dict[str, str]) -> Runner:
+    """A runner that runs git, answers for ``files`` on the feedstock's default
+    branch, and refuses everything else: any other file of the feedstock's is
+    the working tree's to answer for.
+    """
+    repo = "repos/conda-forge/demo-feedstock"
+    recipes = [f"{repo}/contents/recipe/{name}" for name in ("recipe", "meta")]
+
+    def runner(argv: Sequence[str]) -> str:
+        if argv[0] == "git":
+            return run_gh(argv)
+        if repo in argv:
+            return json.dumps({"default_branch": "main"})
+        path = next((part for part in argv if part[:-5] in recipes), None)
+        assert path is not None, f"asked GitHub: {' '.join(argv)}"
+        assert "ref=main" in argv
+        wanted = path.split("/contents/", 1)[1]
+        if wanted not in files:
+            raise NotFound(f"gh: Not Found (HTTP 404) for {wanted}")
+        return _file(files[wanted])
+
+    return runner
+
+
+def apply(
+    root: Path,
+    tree: Any,
+    names: NameSources,
+    write: bool = True,
+    published: dict[str, str] | None = None,
+    **archives: bytes,
+) -> Any:
+    """Apply to ``root``, whose default branch on GitHub holds ``published``,
+    or the release the checkout is already at.
+    """
+    if published is None:
+        published = {"recipe/recipe.yaml": RECIPE}
     run = run_apply(
-        Checkout.open(root, run=git_only),
+        Checkout.open(root, run=publishing(published)),
         Git(run=git_only),
         tree,
         names,
         write=write,
-        fetch=fetcher(),
+        fetch=fetcher(**archives),
     )
     return run.feedstocks[0]
 
@@ -172,6 +221,84 @@ def test_a_v0_recipe_is_converted_then_updated_in_two_commits(
     assert "rattler-build" in (root / "conda-forge.yml").read_text()
     assert record.outcome == "committed"
     assert any(note.startswith("rerender before this merges") for note in record.notes)
+
+
+#: 2.0.0 with a line only 1.0.0 declared, as a version bumped by hand has it.
+BUMPED = recipe_text("2.0.0", URL, SHA256, RUN_MATCHING + "    - leftover >=1.0\n")
+
+#: 1.0.0 on a default branch nobody has converted.
+V0_BASE = (
+    META_YAML.replace('"2.0.0"', '"1.0.0"')
+    .replace(URL, PREVIOUS_URL)
+    .replace(SHA256, PREVIOUS_SHA256)
+)
+
+
+@pytest.mark.parametrize(
+    "published",
+    [{"recipe/recipe.yaml": BASE_RECIPE}, {"recipe/meta.yaml": V0_BASE}],
+    ids=["v1", "v0"],
+)
+def test_a_dependency_dropped_by_a_bump_made_by_hand_is_a_removal(
+    tmp_path: Path, names: NameSources, published: dict[str, str]
+) -> None:
+    """The version on the default branch is the one the checkout bumps from.
+
+    `flask-babel` 5.0.0 dropped `pytz`, and `apply` reported it as unaccounted
+    for because it read no earlier release.
+    """
+    root = checkout_of(tmp_path, {"recipe/recipe.yaml": BUMPED})
+
+    record = apply(
+        root,
+        tree_at(tmp_path, "propose"),
+        names,
+        published=published,
+        previous=PREVIOUS_SDIST,
+    )
+
+    assert [finding.said for finding in record.findings] == [
+        "would remove `leftover >=1.0` (gone in 2.0.0)"
+    ]
+
+
+def test_a_later_version_on_the_default_branch_is_no_previous_version(
+    tmp_path: Path, names: NameSources
+) -> None:
+    """A maintenance branch: a dependency the later release declares was not
+    dropped by this earlier one, so the line is kept and asked about.
+    """
+    declared_later = recipe_text(
+        "3.0.0", PREVIOUS_URL, PREVIOUS_SHA256, RUN_MATCHING + "    - leftover >=1.0\n"
+    )
+    root = checkout_of(tmp_path, {"recipe/recipe.yaml": BUMPED})
+
+    record = apply(
+        root,
+        tree_at(tmp_path, "propose"),
+        names,
+        published={"recipe/recipe.yaml": declared_later},
+        previous=PREVIOUS_SDIST,
+    )
+
+    assert [finding.kind for finding in record.findings] == ["unaccounted"]
+    assert "no earlier release was read" in record.findings[0].said
+
+
+@pytest.mark.parametrize(
+    "published",
+    [{"recipe/recipe.yaml": RECIPE}, {"recipe/recipe.yaml": BASE_RECIPE}, {}],
+    ids=["same version", "yanked release", "no recipe"],
+)
+def test_without_a_previous_version_the_line_is_kept(
+    tmp_path: Path, names: NameSources, published: dict[str, str]
+) -> None:
+    root = checkout_of(tmp_path, {"recipe/recipe.yaml": BUMPED})
+
+    record = apply(root, tree_at(tmp_path, "propose"), names, published=published)
+
+    assert [finding.kind for finding in record.findings] == ["unaccounted"]
+    assert "leftover" in (root / "recipe" / "recipe.yaml").read_text()
 
 
 def test_uncommitted_changes_are_refused_before_anything_is_read(
@@ -260,16 +387,16 @@ def _applied_with_author(
     )
     root = checkout_of(tmp_path, {"recipe/recipe.yaml": stale})
 
+    github = publishing({"recipe/recipe.yaml": RECIPE})
+
     def runner(argv: Sequence[str]) -> str:
-        if argv[0] == "git":
-            return run_gh(argv)
         if list(argv[:3]) == ["gh", "api", "graphql"]:
             # Who wrote a commit, asked by its hash: not a read of the
             # feedstock's files, which GitHub's copy might not match.
             return json.dumps({"data": {"repository": {"c0": commit}}})
         if argv[-1] == "user":
             return json.dumps({"login": "xylar"})
-        raise AssertionError(f"asked GitHub: {' '.join(argv)}")
+        return github(argv)
 
     run_apply(
         Checkout.open(root, run=runner),

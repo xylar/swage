@@ -114,9 +114,8 @@ def run_apply(
     else:
         layers = config_layers(tree, feedstock, config)
         act = _committer(git, checkout) if write else _rehearsal(checkout)
-        considered = consider(
-            checkout, config, Subject.checkout(checkout.head), names, layers, fetch, act
-        )
+        subject = Subject.checkout(checkout.head, checkout.published)
+        considered = consider(checkout, config, subject, names, layers, fetch, act)
         # None is a pull request that is not a version update.
         assert considered is not None
         item = considered

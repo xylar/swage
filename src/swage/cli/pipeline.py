@@ -18,6 +18,8 @@ from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Any, Protocol
 
+from packaging.version import InvalidVersion, Version
+
 from swage.config import (
     ConfigError,
     ConfigTree,
@@ -48,6 +50,7 @@ from swage.forge import (
     previous_version,
     read_ci_support,
     read_feedstock,
+    repository,
     upstream_location,
     v0_versions,
     verify_ci,
@@ -76,7 +79,7 @@ from swage.plan import (
     resolve_python_min,
     withheld,
 )
-from swage.recipe import RecipeError, read_recipe
+from swage.recipe import Recipe, RecipeError, read_recipe
 from swage.run import Outcome, Record, record
 from swage.upstream import NothingToReconcile, RecipeUpstream, UpstreamError
 
@@ -203,9 +206,14 @@ class Subject:
     #: What was noticed about the feedstock before anything was planned, said
     #: on every record about it (audit's hygiene).
     notes: tuple[str, ...] = ()
-    #: A checkout `swage apply` commits to: acted on like a pull request,
-    #: with no pull request (DESIGN.md §12.1).
-    local: bool = False
+    #: Where a checkout `swage apply` commits to reads the feedstock as
+    #: conda-forge has it, and None for anything else. A checkout is acted on
+    #: like a pull request, with no pull request (DESIGN.md §12.1).
+    published: GitHub | None = None
+
+    @property
+    def local(self) -> bool:
+        return self.published is not None
 
     @classmethod
     def pull_request(
@@ -218,8 +226,8 @@ class Subject:
         return cls(ref, convert=True, notes=notes)
 
     @classmethod
-    def checkout(cls, ref: str) -> Subject:
-        return cls(ref, convert=True, local=True)
+    def checkout(cls, ref: str, published: GitHub) -> Subject:
+        return cls(ref, convert=True, published=published)
 
 
 @dataclass(frozen=True)
@@ -528,7 +536,18 @@ def consider(
             plan_pull(github, config, pull, recipe_text, names, fetch, others)
             if pull is not None
             else plan_at(
-                github, config, subject.ref, recipe_text, names, fetch, others=others
+                github,
+                config,
+                subject.ref,
+                recipe_text,
+                names,
+                fetch,
+                previous=(
+                    _published_upstream(subject.published, config, recipe_text, fetch)
+                    if subject.published is not None
+                    else None
+                ),
+                others=others,
             )
         )
     except NothingToReconcile:
@@ -824,15 +843,47 @@ def _previous_upstream(
     Failure is an answer: the removal is unclassified and kept.
     """
     try:
-        base = read_recipe(_base_recipe(github, pull))
+        base = read_recipe(_base_recipe(github, config.feedstock, pull.base_ref))
         return fetch_upstream(base, config, github, fetch, pull.base_ref)
     except (ForgeError, MigrationError, RecipeError, UpstreamError):
         return None
 
 
-def _base_recipe(github: GitHub, pull: BotPullRequest) -> str:
+def _published_upstream(
+    published: GitHub,
+    config: FeedstockConfig,
+    recipe_text: str,
+    fetch: Fetcher,
+) -> RecipeUpstream | None:
+    """The metadata for the version a checkout bumps from, read from the
+    recipe on the feedstock's default branch (DESIGN.md §6.4).
+
+    None where that branch is not at an earlier version: the checkout bumps
+    nothing, or it is a maintenance branch, and what a later release declares
+    says nothing about what this one dropped. Failure is an answer here too.
+    """
     try:
-        return github.file(pull.repo, RECIPE_V1, pull.base_ref)
+        ref = repository(published, config.feedstock).default_branch
+        base = read_recipe(_base_recipe(published, config.feedstock, ref))
+        if not _earlier(base, read_recipe(recipe_text)):
+            return None
+        return fetch_upstream(base, config, published, fetch, ref)
+    except (ForgeError, MigrationError, RecipeError, UpstreamError):
+        return None
+
+
+def _earlier(base: Recipe, head: Recipe) -> bool:
+    """Whether ``base`` is at an earlier version, and False where either
+    version is missing or cannot be ordered."""
+    try:
+        return Version(base.context["version"]) < Version(head.context["version"])
+    except (KeyError, InvalidVersion):
+        return False
+
+
+def _base_recipe(github: GitHub, feedstock: str, ref: str) -> str:
+    repo = f"conda-forge/{feedstock}-feedstock"
+    try:
+        return github.file(repo, RECIPE_V1, ref)
     except NotFound:
-        meta_yaml = github.file(pull.repo, RECIPE_V0, pull.base_ref)
-        return convert_recipe(meta_yaml, pull.feedstock).text
+        return convert_recipe(github.file(repo, RECIPE_V0, ref), feedstock).text

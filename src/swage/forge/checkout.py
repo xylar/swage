@@ -7,7 +7,8 @@ planner reads an upstream tag or a sibling feedstock exactly as it does
 anywhere else. Blame is the working tree's too; only who wrote each commit
 is asked of GitHub, by hash, which no copy of the feedstock answers
 differently. The tree must be clean: what is on disk is then the commit the
-plan is recorded against.
+plan is recorded against. The recipe conda-forge has published is a different
+question, asked of `Checkout.published`.
 """
 
 from __future__ import annotations
@@ -56,6 +57,9 @@ class Checkout(GitHub):
         #: What the commits land on: a branch name, or `HEAD` where detached.
         self.branch = branch
         self.repo = f"conda-forge/{feedstock}-feedstock"
+        #: GitHub itself, for the feedstock as conda-forge has it: `file` here
+        #: answers from the working tree whatever ref it is given.
+        self.published = GitHub(run)
 
     @classmethod
     def open(cls, directory: Path, run: Runner = run_gh) -> Checkout:

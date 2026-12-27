@@ -4,7 +4,7 @@
 the feedstock on your own machine, and pushes nothing. Use it when a feedstock
 needs swage's fix and there is no bot pull request to carry it: a recipe whose
 dependencies are wrong for the release it already builds, often one still on
-the old `meta.yaml` format.
+the old `meta.yaml` format, or a version you are bumping by hand.
 
 Where a bot pull request is open, use `swage update -f <feedstock>` instead. It
 puts the same commits on the bot's branch and handles the label and the
@@ -30,6 +30,9 @@ a bot pull request:
    replaces it, and `conda-forge.yml` is set to build it with rattler-build.
    The commit message says what the converter could not carry over.
 2. **The dependency update**, reconciled against what the release declares.
+   Where your branch is at a later version than the feedstock's default
+   branch, swage compares the two releases to tell which dependencies
+   upstream dropped.
 3. **The switch to `bot.inspection: hint`** in `conda-forge.yml`, on the
    feedstocks [`config/grayskull.yaml`](config/trust.md#grayskull) lists,
    and on any feedstock whose branch still says `hint-grayskull`. Elsewhere,
