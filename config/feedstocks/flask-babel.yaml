@@ -1,0 +1,13 @@
+# Upstream needs `tzdata` only on Windows, which has no system time zone
+# database for `zoneinfo` to read. This is one noarch package, which cannot ask
+# for a dependency on Windows alone, so it asks for `python-tzdata` everywhere.
+
+feedstock: flask-babel
+
+built_everywhere:
+  python-tzdata:
+    reason: >-
+      conda-forge builds python-tzdata as noarch, so it installs on every
+      target flask-babel does. It is needed on Windows and harmless on linux
+      and macOS, where zoneinfo looks for a time zone database on disk before
+      falling back to it.
