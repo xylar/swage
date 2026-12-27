@@ -304,7 +304,7 @@ def findings_markdown(
 
 #: The config key each check is answered with, and the shape of the answer.
 #: Shape, never content (v1 §8.1): every stub has a placeholder where the
-#: decision goes. A check with no entry is one no config key answers.
+#: decision goes. A check with no entry is one no new config answers.
 ANSWERED_WITH: dict[str, tuple[tuple[str, ...], str]] = {
     "G1": (
         ("add_requirements", "temporary_requirements"),

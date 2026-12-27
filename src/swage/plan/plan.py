@@ -29,11 +29,13 @@ from .assemble import (
     AppliedOverride,
     PlannedSection,
     SelfConflict,
+    StaleBound,
     accounted_extras,
     cross_compiled_hosts,
     mirrored_sections,
     plan_section,
     self_conflicts,
+    stale_bounds,
 )
 from .attribute import Unexplained
 from .constrained import ExtraConstraint, transcribed_extras
@@ -119,6 +121,9 @@ class Plan:
     #: Requirements on a package this same recipe builds, at a version this
     #: recipe does not build. G14 reads this (design-v1.md 3.6).
     self_conflicts: tuple[SelfConflict, ...] = field(default=())
+    #: Temporary entries config still has and the recipe does not (DESIGN.md
+    #: §9.5). G19 reads this.
+    stale_bounds: tuple[StaleBound, ...] = field(default=())
     #: `build.python.entry_points` lists swage would rewrite to say what
     #: upstream declares (DESIGN.md §9.6). G15 reads the lines it would drop.
     entry_points: tuple[EntryPointChange, ...] = field(default=())
@@ -303,6 +308,7 @@ def plan_recipe(
         outputs=outputs,
         cross_compiled=cross_compiled_hosts(recipe, outputs, sections, config, in_step),
         self_conflicts=self_conflicts(recipe, upstream, sections),
+        stale_bounds=stale_bounds(outputs, config, recipe.context),
         extra_constraints=transcribed_extras(
             constrained, config.run_constraints, upstream, resolver
         ),

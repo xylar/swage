@@ -253,8 +253,26 @@ The recipe is still updated and the pull request still pushed — this is a
 question about the recipe, not a problem with the change, so it costs the
 `automerge` label and nothing else.
 
+**To drop the line, delete it from the recipe.** swage keeps it only while the
+recipe has it, so nothing puts it back. The entry is then left over, and holds
+the feedstock until somebody deletes that too:
+
+```
+`snowflake-connector-python !=4.4.0` was a temporary bound in
+`airflow-with-all`'s `run` requirements and is no longer there, so it was left
+out -- delete its temporary_requirements entry, or put the bound back in the
+recipe if it is still needed
+```
+
+Loosening the bound in the recipe counts as dropping it: `<27` where the entry
+says `<26` stays as the recipe has it, and is reported as a line no entry
+accounts for. An entry for every output is left over only once none of them
+has the line.
+
 **Where it goes.** Family or feedstock, unioned across layers, exactly as
-`add_requirements`.
+`add_requirements`. A family's entry is reported as left over on each member
+whose recipe does not have the line, so prefer the feedstock's own file unless
+all of them do.
 
 **What you see without it:**
 
@@ -292,13 +310,10 @@ line is unexplained. The question is what kind of line it is:
   `esmpy` needs `esmf`, `pyproj` needs `proj`. The conda package genuinely
   depends on something the Python metadata has no way to mention. Declare it.
 - **A temporary constraint** working around another conda-forge package's
-  broken metadata. Do **not** declare it. `apache-airflow-providers-amazon`
-  carries three, under a recipe comment saying `# temporary constraints to
-  avoid pip check problems`, and its config file deliberately declares none of
-  them: an entry would silence the question permanently, and the constraint
-  would outlive the bug it exists for with nobody ever looking again. Leaving
-  it unexplained is what makes swage ask at the next version bump, which is
-  exactly when somebody should check whether the upstream fix has landed.
+  broken metadata. Do **not** put it in `add_requirements`, where nothing would
+  ask about it again and it would outlive the bug it exists for. That is
+  [`temporary_requirements`](#temporary_requirements), as
+  `apache-airflow-providers-amazon` records its three.
 - **An artifact** of a tool swage replaces, which should be deleted rather than
   kept. That is [`retire`](#retire).
 - **Upstream's dependency under another name**, as above. That is
@@ -395,6 +410,11 @@ converter; drop when it is yanked. Re-check whether it is still needed: move
 it to `constraints:` if it is meant to hold for good, or drop the entry and
 let swage reconcile the line
 ```
+
+The bound applies while the recipe has it, as a
+[`temporary_requirements`](#temporary_requirements) line does. Drop or loosen
+it in the recipe and swage writes upstream's bound instead, then holds the
+feedstock until the entry is deleted too.
 
 A name may appear in one key or the other, never both.
 
