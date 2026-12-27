@@ -34,6 +34,7 @@ from swage.plan import (
 )
 from swage.plan.lines import parse_line
 from swage.recipe import read_recipe
+from swage.run.budgets import FINDING_SAID
 from swage.upstream import RecipeUpstream, parse_pyproject
 
 from .conftest import WriteTree
@@ -271,6 +272,17 @@ def test_a_name_upstream_declares_nowhere_still_says_no_upstream_version() -> No
     result = _attribute_section("leftpad >=1.0", "host")
     assert isinstance(result, Unexplained)
     assert "no upstream version" in result.reason
+
+
+def test_a_name_in_one_release_read_is_not_said_to_be_in_no_version() -> None:
+    """`flask-babel` 4.0.0 declared `pytz`, and nobody had read 4.0.0."""
+    index = build_index(HOST_AND_RUN, (), _resolver(), previous_read=False)
+    result = attribute(parse_line("leftpad >=1.0"), index, OWNED, ())
+    assert isinstance(result, Unexplained)
+    assert result.kind == "not-in-release"
+    assert "no upstream version" not in result.reason
+    assert "no earlier release was read" in result.reason
+    assert len(result.reason.split()) <= FINDING_SAID
 
 
 def test_the_two_failures_give_opposite_advice() -> None:

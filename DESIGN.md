@@ -806,6 +806,8 @@ through `from_extras`, or through an `embedded_extras` expansion); an
 unlisted extra — a finding naming the extra, whose remedy is to list it and
 not `add_requirements`; `add_requirements` or `temporary_requirements`;
 nowhere — a finding whose remedy is `add_requirements` or dropping the line.
+"In no upstream version" is said only where the previous version was read;
+otherwise the finding says the line is not in this release (§16).
 
 Removal: `upstream-dropped` and `out-of-range` are acted on under
 `removals: auto` and held under `review`. `retired` and `excluded` are acted
@@ -2120,6 +2122,13 @@ it and the commit that carried it.
   converted without the render check a pushed conversion gets, because
   nothing is written from it. Commit "Read the previous version from a base
   still on meta.yaml".
+- **"In no upstream version" is said only where two were read** (§9.5). The
+  same sentence covered a line neither release declares and a line whose
+  earlier release was never read, as in every `audit` and `apply`. On
+  flask-babel it was false: 4.0.0 declared `pytz`. A reader who believes it
+  goes looking for who added the line instead of what upstream dropped.
+  Where no earlier release was read the finding says that, and the verdict
+  is the same. Commit "Say when no earlier release was read".
 
 ---
 

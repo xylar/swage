@@ -625,7 +625,7 @@ def test_a_line_swage_does_not_derive_survives_beside_one_it_does(
     rendered = _rendered(section)
     assert "        - libfoo" in rendered
     assert rendered.count("        - exceptiongroup >=1") == 1
-    assert [item.kind for item in section.unexplained] == ["nowhere"]
+    assert [item.kind for item in section.unexplained] == ["not-in-release"]
 
 
 def test_an_entry_swage_cannot_split_stops_the_feedstock(

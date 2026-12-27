@@ -568,6 +568,10 @@ def test_an_unreadable_previous_version_keeps_the_line(
     assert not any(
         line.action == "drop" for section in record.sections for line in section.lines
     )
+    assert [finding.said for finding in record.findings] == [
+        "`leftover >=1.0` is in `demo`'s `run` requirements and not in this "
+        "upstream release (no earlier release was read)"
+    ]
 
 
 def test_the_newest_version_update_is_the_one_acted_on(
