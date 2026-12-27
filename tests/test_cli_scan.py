@@ -200,6 +200,8 @@ class FakeGitHub:
         # The base branch carries the recipe as it stands without the pull
         # request, which is what says the version moved (design-v1.md 3.4.1).
         if ref == "main" and wanted == "recipe/recipe.yaml":
+            if "recipe/meta.yaml" in self.base_files:
+                raise NotFound(f"gh: Not Found (HTTP 404) for {wanted}")
             return _file(self.base_recipe)
         if ref == "main" and wanted in self.base_files:
             return _file(self.base_files[wanted])
@@ -466,6 +468,80 @@ def test_the_previous_version_classifies_a_removal(
     removals = [finding for finding in record.findings if finding.kind == "removal"]
     assert len(removals) == 1
     assert "leftover" in removals[0].said
+
+
+#: 1.0.0's recipe on a base branch nobody has converted yet.
+V0_BASE = f"""\
+{{% set version = "1.0.0" %}}
+
+package:
+  name: demo
+  version: {{{{ version }}}}
+
+source:
+  url: {PREVIOUS_URL}
+  sha256: {PREVIOUS_SHA256}
+
+build:
+  noarch: python
+
+requirements:
+  host:
+    - python {{{{ python_min }}}}
+    - pip
+    - flit-core ==3.12.0
+  run:
+    - python >={{{{ python_min }}}}
+    - requests >=2.31.0
+    - pandas >=2.1.0
+    - leftover >=1.0
+"""
+
+
+def test_a_previous_version_still_in_meta_yaml_classifies_a_removal(
+    tree: Any, names: NameSources
+) -> None:
+    """The base stays v0 until the pull request that converts it merges.
+
+    `flask-babel` #23 converted the recipe on a bump to 5.0.0, which dropped
+    `pytz`. Looking for `recipe.yaml` alone found no previous version, so the
+    line was kept and reported as being in no upstream version.
+    """
+    recipe = recipe_text("2.0.0", URL, SHA256, RUN_MATCHING + "    - leftover >=1.0\n")
+    runner = FakeGitHub(
+        pulls=[pull()],
+        files={"recipe/recipe.yaml": recipe},
+        base_files={"recipe/meta.yaml": V0_BASE},
+    )
+
+    record = scan(runner, tree, names, previous=PREVIOUS_SDIST)
+
+    assert [
+        line.text
+        for section in record.sections
+        for line in section.lines
+        if line.action == "drop"
+    ] == ["leftover >=1.0"]
+    assert [finding.kind for finding in record.findings] == ["removal"]
+
+
+def test_a_previous_version_that_will_not_convert_keeps_the_line(
+    tree: Any, names: NameSources
+) -> None:
+    """The feedstock is planned all the same; only the removal goes unsaid."""
+    recipe = recipe_text("2.0.0", URL, SHA256, RUN_MATCHING + "    - leftover >=1.0\n")
+    refused = V0_BASE.replace("  run:\n", "  {% if True %}\n  run:\n", 1) + (
+        "  {% endif %}\n"
+    )
+    runner = FakeGitHub(
+        pulls=[pull()],
+        files={"recipe/recipe.yaml": recipe},
+        base_files={"recipe/meta.yaml": refused},
+    )
+
+    record = scan(runner, tree, names, previous=PREVIOUS_SDIST)
+
+    assert [finding.kind for finding in record.findings] == ["unaccounted"]
 
 
 def test_an_unreadable_previous_version_keeps_the_line(
