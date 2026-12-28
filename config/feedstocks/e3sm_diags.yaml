@@ -15,12 +15,3 @@ add_requirements:
 # `dask-core`; the metapackage's scheduler and dashboard go unused.
 retire:
   - dask
-
-# The recipe floors one of xcdat's own dependencies so `pip check` passes.
-# Recorded rather than blessed, so swage asks again at every version bump.
-temporary_requirements:
-  run:
-    - line: regionmask >=0.6.2
-      reason: >-
-        xcdat needs a newer regionmask than its metadata asks for. Drop this
-        once xcdat states the floor itself.

@@ -69,17 +69,20 @@ from .output import Output
 from .prose import section_phrase
 from .removals import Removal, classify_removal
 from .resolve import resolve_requirement
+from .specifiers import enforces
 
 __all__ = [
     "AppliedOverride",
     "PlannedSection",
     "SelfConflict",
+    "StaleBound",
     "accounted_extras",
     "cross_compiled_hosts",
     "declares_skip",
     "mirrored_sections",
     "plan_section",
     "self_conflicts",
+    "stale_bounds",
 ]
 
 
@@ -97,6 +100,20 @@ class AppliedOverride:
     def text(self) -> str:
         """The line as the recipe states it, less whatever upstream adds."""
         return f"{self.name} {self.bound}"
+
+
+@dataclass(frozen=True)
+class StaleBound:
+    """A temporary entry config still has and the recipe does not (DESIGN.md
+    §9.5).
+    """
+
+    #: The line, as config states it.
+    text: str
+    #: Which requirements config puts it in, said as the maintainer would.
+    where: str
+    #: The config key holding the entry.
+    key: str
 
 
 @dataclass(frozen=True)
@@ -210,9 +227,13 @@ def plan_section(
         from_extras=output.from_extras,
         previous_read=previous is not None,
     )
-    added = config.add_requirements.get(block.section, package) + _implicit_backend(
-        block.section, upstream, config, output.core
-    )
+    # A temporary entry applies only while the recipe has its bound (DESIGN.md
+    # §9.5).
+    added = tuple(
+        addition
+        for addition in config.add_requirements.get(block.section, package)
+        if not addition.temporary or _still_stated(addition.text, block, context)
+    ) + _implicit_backend(block.section, upstream, config, output.core)
 
     # `host` may build with what `run` ships without (DESIGN.md §9.5).
     excluded = output.excluded if block.section == "run" else frozenset()
@@ -249,13 +270,14 @@ def plan_section(
             continue
         # Permanent and temporary overrides render alike; `applied` is what G11
         # asks about again.
-        override = config.constraints.get(name) or config.temporary_constraints.get(
-            name
-        )
-        constraint = override.bound if override is not None else None
-        if name in config.temporary_constraints:
-            temporary = config.temporary_constraints[name]
+        override = config.constraints.get(name)
+        temporary = config.temporary_constraints.get(name)
+        if temporary is not None and _still_stated(
+            f"{name} {temporary.bound}", block, context
+        ):
+            override = override or temporary
             applied.append(AppliedOverride(name, temporary.bound, temporary.reason))
+        constraint = override.bound if override is not None else None
         # Stands in for upstream's declarations rather than narrowing them (v1
         # §3.3.2).
         overruled = config.overruled_constraints.get(name)
@@ -1543,6 +1565,76 @@ def declares_skip(config: FeedstockConfig) -> bool:
     if extras_as_outputs is not None and extras_as_outputs.skip:
         return True
     return any(output.run.skip for output in config.outputs.values())
+
+
+def stale_bounds(
+    outputs: Sequence[Output],
+    config: FeedstockConfig,
+    context: Mapping[str, str],
+) -> tuple[StaleBound, ...]:
+    """The temporary entries no section they apply to still has (DESIGN.md
+    §9.5).
+
+    A bound is one entry however many sections it reaches, so one section
+    still stating it is enough to keep it.
+    """
+    blocks = [
+        (output.package or "", block) for output in outputs for block in output.sections
+    ]
+    found = [
+        StaleBound(text, "the recipe", "temporary_constraints")
+        for name, override in config.temporary_constraints.items()
+        for text in (f"{name} {override.bound}",)
+        if not any(_still_stated(text, block, context) for _, block in blocks)
+    ]
+    additions = config.add_requirements
+    scoped = [("", section, lines) for section, lines in additions.every.items()] + [
+        (output, section, lines)
+        for output, sections in additions.per_output.items()
+        for section, lines in sections.items()
+    ]
+    for output, section, lines in scoped:
+        found.extend(
+            StaleBound(
+                line.text, section_phrase(section, output), "temporary_requirements"
+            )
+            for line in lines
+            if line.temporary
+            and not any(
+                _still_stated(line.text, block, context)
+                for package, block in blocks
+                if block.section == section and output in ("", package)
+            )
+        )
+    return tuple(found)
+
+
+def _still_stated(
+    text: str, block: RequirementsBlock, context: Mapping[str, str]
+) -> bool:
+    """Whether a line of the section still enforces the bound ``text`` states,
+    inside a condition or out (DESIGN.md §9.5).
+
+    A line on the package whose constraint swage cannot read counts as one
+    that does: it is no evidence that anybody removed the bound.
+    """
+    entry = parse_line(text)
+    for stated in _every_name(block):
+        line = parse_line(resolve_expression(stated, context) or stated)
+        if normalize_name(line.name) != normalize_name(entry.name):
+            continue
+        if entry.build_string not in ("", line.build_string):
+            continue
+        try:
+            if enforces(_specifier(line.constraint), _specifier(entry.constraint)):
+                return True
+        except InvalidSpecifier:
+            return True
+    return False
+
+
+def _specifier(constraint: str) -> SpecifierSet:
+    return SpecifierSet(constraint.replace(" ", ""))
 
 
 def self_conflicts(

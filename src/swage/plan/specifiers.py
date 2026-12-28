@@ -21,6 +21,7 @@ from .errors import PlanError
 __all__ = [
     "binding_exclusions",
     "declared_order",
+    "enforces",
     "expand_compatible",
     "parse_specifier",
     "render_specifier",
@@ -29,6 +30,18 @@ __all__ = [
 
 _LOWER = frozenset({">=", ">"})
 _UPPER = frozenset({"<=", "<"})
+
+#: Each operator, and the one admitting every version it rules out. ``~=`` is
+#: spelled out before it is looked up.
+_OPPOSITE = {
+    ">=": "<",
+    ">": "<=",
+    "<=": ">",
+    "<": ">=",
+    "!=": "==",
+    "==": "!=",
+    "===": "!=",
+}
 
 
 def parse_specifier(variant: UpstreamRequirement, name: str) -> SpecifierSet:
@@ -158,6 +171,20 @@ def satisfiable(specifier: SpecifierSet) -> bool:
             candidates.add(above)
     return any(
         specifier.contains(candidate, prereleases=True) for candidate in candidates
+    )
+
+
+def enforces(stated: SpecifierSet, bound: SpecifierSet) -> bool:
+    """Whether ``stated`` rules out every version ``bound`` does.
+
+    Asked of the versions rather than the clauses: ``>=0.21`` enforces
+    ``!=0.20.0`` without mentioning it, and ``<27`` does not enforce ``<26``.
+    """
+    return not any(
+        satisfiable(
+            stated & SpecifierSet(f"{_OPPOSITE[clause.operator]}{clause.version}")
+        )
+        for clause in expand_compatible(bound)
     )
 
 

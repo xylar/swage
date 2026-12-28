@@ -40,6 +40,7 @@ where it goes:
 | `<name> <bound>` is a temporary constraint — re-check whether it is still needed | [`temporary_constraints`](config/names.md#temporary_constraints) to keep waiting, [`constraints`](config/names.md#constraints) if it is meant to hold |
 | requires `<package> <version>`, and this recipe builds `<other>` | [`source_versions`](config/trust.md#source_versions) where swage should keep the second source's version in step; otherwise edit `context` by hand |
 | `<line>` is a temporary requirement — re-check whether it is still needed | [`temporary_requirements`](config/names.md#temporary_requirements) to keep waiting, [`add_requirements`](config/names.md#add_requirements) if the recipe is meant to keep it |
+| `<line>` was a temporary bound in `<package>`'s `<section>` requirements and is no longer there | delete its [`temporary_requirements`](config/names.md#temporary_requirements) or [`temporary_constraints`](config/names.md#temporary_constraints) entry, or put the bound back in the recipe |
 | platform-conditional constraint for `<name>` | [`built_everywhere`](config/names.md#built_everywhere), where conda-forge builds `<name>` for every target this package is built for |
 | build-conditional constraint for `<name>` | [`built_everywhere`](config/names.md#built_everywhere), same question |
 | `run_constrained` bounds `<name>`, which upstream declares only under its `<extra>` extra | [`run_constraints`](config/names.md#run_constraints) |

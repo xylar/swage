@@ -55,6 +55,7 @@ Kind = Literal[
     "floor-removal",
     "unskipped-python",
     "others-comment",
+    "stale-bound",
 ]
 
 
@@ -175,6 +176,12 @@ CHECKS: tuple[Check, ...] = (
         "a comment another maintainer wrote would be removed",
         withholds=True,
     ),
+    Check(
+        "stale-bound",
+        "G19",
+        "every temporary bound is still in the recipe",
+        "a temporary bound is no longer in the recipe",
+    ),
 )
 
 _BY_KIND = {row.kind: row for row in CHECKS}
@@ -231,6 +238,7 @@ def find(
         *_floor_removal(plan, config),
         *_unskipped_pythons(plan),
         *_others_comments(plan),
+        *_stale_bounds(plan),
     )
 
 
@@ -620,4 +628,22 @@ def _others_comments(plan: Plan) -> Iterable[Finding]:
             "make this change by hand",
         )
         for comment, who in plan.lost_comments
+    ]
+
+
+def _stale_bounds(plan: Plan) -> Iterable[Finding]:
+    """A temporary entry whose bound the recipe dropped (G19, DESIGN.md §9.5).
+    swage leaves the bound out; the entry is a person's to delete.
+    """
+    return [
+        Finding(
+            "stale-bound",
+            bound.text,
+            bound.where,
+            f"{fenced(bound.text)} was a temporary bound in {bound.where} and is "
+            "no longer there, so it was left out",
+            f"delete its {bound.key} entry, or put the bound back in the recipe "
+            "if it is still needed",
+        )
+        for bound in plan.stale_bounds
     ]

@@ -697,7 +697,8 @@ For one requirement name with declarations `D` after §9.2:
      output, because a feedstock can hold both build models.
 7. `constraint(A)` is the intersection of the specifiers of `asked(A)`, with
    `~=` spelled out first (v1 §6), then intersected with config's
-   `constraints[name]` or `temporary_constraints[name]` where one exists.
+   `constraints[name]` or `temporary_constraints[name]` where one exists,
+   the second only while the recipe still has the bound (§9.5).
    Where step 2 erased a marker and two declarations now describe the same
    cells, the **widest** survives (v1 `reconcile.widest`). An empty
    intersection is a **contradiction** and a stop, unless
@@ -811,6 +812,17 @@ nowhere — a finding whose remedy is `add_requirements` or dropping the line.
 "In no upstream version" is said only where the previous version was read;
 otherwise the finding says the line is not in this release (§16).
 
+A temporary entry applies to a section only while a line there still enforces
+its bound, inside a condition or out. A line enforces a bound when it admits
+no version the bound rules out, and has its build string where it states one.
+A constraint swage cannot read counts as enforcing it. Elsewhere the entry
+adds, tightens and explains nothing. A looser line than a
+`temporary_requirements` entry states is the recipe's own, and unaccounted
+for; one looser than a `temporary_constraints` bound is reconciled to
+upstream's. An entry no section it applies to enforces is a `stale-bound`
+finding. `overruled_constraints` settles a contradiction in upstream and
+applies whatever the recipe says (§16).
+
 Removal: `upstream-dropped` and `out-of-range` are acted on under
 `removals: auto` and held under `review`. `retired` and `excluded` are acted
 on unconditionally, because config said what the line is. A line any of the
@@ -913,12 +925,13 @@ class Finding:
 | `floor-removal` | G16 | holds while `removals: review` | `context.python_min` at or below conda-forge's own floor would go (§16) |
 | `unskipped-python` | G17 | holds | an arch output is built for a Python upstream excludes, and `build.skip` has no floor to raise (§16) |
 | `others-comment` | G18 | **withholds the push** | the rendering would lose a comment another maintainer wrote (§16) |
+| `stale-bound` | G19 | holds | a temporary constraint or requirement whose bound the recipe no longer has (§9.5) |
 
 Dropped: G5, a writer invariant (§7); G7, the fact `unchanged` rather than
 a check. G6 was never a check; it is the rung, and it enters the decision in
 §9.8. Every kind has a plain-language title and a failure sentence in the
 same table, and those are what every renderer prints. `run.json` carries
-`kind`; reading a v1 run maps `G1`…`G15` through the second column; `G16` to `G18` are v2's. `said`
+`kind`; reading a v1 run maps `G1`…`G15` through the second column; `G16` to `G19` are v2's. `said`
 and `remedy` follow §3.
 
 ### 9.8 The plan and the decision
@@ -2142,6 +2155,22 @@ it and the commit that carried it.
   branch, and a dependency only the later release declares would read as
   dropped by the earlier one. Commit "Compare a checkout with the version
   on the default branch".
+- **The recipe decides whether a temporary bound is still there** (§9.5).
+  Config wrote the bound whether or not the recipe had it, so removing one
+  took an edit in two repositories, and swage undid the first. airflow
+  dropped its pyexasol and snowflake-connector-python bounds on 2026-11-06
+  and the 3.4.1 update put both back (airflow-feedstock #189). e3sm_diags
+  dropped regionmask in 3.3.0, and the cached sweep of 2026-12-27 planned to
+  put it back. Adding a bound still takes both edits, since only config can
+  say one is meant. A loosened bound counts as dropped: writing config's
+  back would be the same defect. The comparison is of versions rather than
+  text, because upstream raising its floor past an exclusion drops the
+  clause and not the bound. The finding holds on every rung, `auto`
+  included: a workaround going away is what the entry asked to have looked
+  at, and the bot can drop a line as well as a person can. It is a kind of
+  its own because `recheck` asks whether a bound is still needed, and this
+  one is answered by deleting the entry. Commit "Leave a temporary bound out
+  once the recipe drops it".
 
 ---
 
